@@ -411,7 +411,11 @@ struct ExpandedNotch: View {
                                 FeatureToggle(.agentOyls, "Agent Oyls on the bar")
                                 Divider()
                                 FeatureToggle(.agentSounds, "🔔 Sound when Claude's done")
-                                FeatureToggle(.morningClaude, "☀ Claude's window started each morning")
+                                ForEach(MorningStart.all, id: \.account.id) { start in
+                                    FeatureToggle(start.morningFeature, MorningStart.all.count > 1
+                                        ? "☀ \(start.account.name.capitalized)'s window started each morning"
+                                        : "☀ Claude's window started each morning")
+                                }
                             }
                             .transition(NotchView.swap)
                     case .activity:

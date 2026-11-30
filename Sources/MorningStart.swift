@@ -13,14 +13,53 @@ import os
 /// The Mac has to be awake for it: missed while it sleeps (or before Oyl's open), it's sent when it
 /// can, as long as that's within `grace` of the time; tried again a few minutes on if it fails, a
 /// few times at most.
+///
+/// One for each account (see `ClaudeAccount`): Claude Code's own (school's, `shared`), and with a
+/// second account, its own (`personal`), each with its own time and switches, run as its account,
+/// and each going by its own account's window. The second begins two and a half hours after the
+/// first, so one's always fresh; kept that far apart as either's moved, unless that's turned off
+/// (`inStep`).
 @MainActor
 final class MorningStart: ObservableObject {
-    static let shared = MorningStart()
+    static let shared = MorningStart(account: .default, prefix: "morning", morning: .morningClaude, chain: .claudeChain)
+    /// The second account's (personal's), if there is one.
+    static let personal: MorningStart? = {
+        let others = ClaudeAccount.all().filter { !$0.isDefault }
+        guard let account = others.first(where: { $0.name == "personal" }) ?? others.first else { return nil }
+        return MorningStart(account: account, prefix: "morning.personal", morning: .morningClaudePersonal, chain: .claudeChainPersonal,
+                            after: shared.minutes)
+    }()
 
-    static let minutesKey = "morning.minutes"
-    static let triedKey = "morning.tried"
-    static let sentKey = "morning.sent"
-    static let failedKey = "morning.failed"
+    /// Each account's: school's, then personal's if there is one.
+    static var all: [MorningStart] { [shared] + (personal.map { [$0] } ?? []) }
+
+    /// The one for `account` (nil: Claude Code's own), if it has one.
+    static func of(_ account: ClaudeAccount?) -> MorningStart? {
+        guard let account else { return shared }
+        return all.first { $0.account.id == account.id }
+    }
+
+    /// How far apart the two are: two and a half hours.
+    nonisolated static let stagger = 150
+    nonisolated static let inStepKey = "morning.inStep"
+    /// Kept two and a half hours apart, as either's moved (on to begin with).
+    static var inStep: Bool {
+        get { UserDefaults.standard.object(forKey: inStepKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: inStepKey) }
+    }
+
+    /// `minutes` moved by `by` minutes round the clock, as a time it can be set to (on a quarter
+    /// hour, before 23:45).
+    nonisolated static func offset(_ minutes: Int, by: Int) -> Int {
+        let wrapped = ((minutes + by) % (24 * 60) + 24 * 60) % (24 * 60)
+        return min(wrapped / 15 * 15, 24 * 60 - 15)
+    }
+
+    let account: ClaudeAccount
+    /// Its switches: the morning's, and as each window ends.
+    let morningFeature: Feature
+    let chainFeature: Feature
+    private let minutesKey, triedKey, sentKey, failedKey: String
     /// 7:00, to begin with.
     static let usualMinutes = 7 * 60
     /// How late it's still worth sending, after the time.
@@ -51,11 +90,18 @@ final class MorningStart: ObservableObject {
     private var triedToday = 0
     private static let log = Logger(subsystem: "local.nott", category: "morning")
 
-    init(defaults: UserDefaults = .standard) {
+    /// `after`: the first's time, for a second's to begin two and a half hours on from.
+    init(account: ClaudeAccount, prefix: String, morning: Feature, chain: Feature, after: Int? = nil,
+         defaults: UserDefaults = .standard) {
+        self.account = account
+        morningFeature = morning
+        chainFeature = chain
+        (minutesKey, triedKey, sentKey, failedKey) = (prefix + ".minutes", prefix + ".tried", prefix + ".sent", prefix + ".failed")
         self.defaults = defaults
-        minutes = (defaults.object(forKey: Self.minutesKey) as? Int).map { min(max($0, 0), 24 * 60 - 15) } ?? Self.usualMinutes
-        sent = defaults.object(forKey: Self.sentKey) as? Date
-        failed = defaults.string(forKey: Self.failedKey)
+        let usual = after.map { Self.offset($0, by: Self.stagger) } ?? Self.usualMinutes
+        minutes = (defaults.object(forKey: minutesKey) as? Int).map { min(max($0, 0), 24 * 60 - 15) } ?? usual
+        sent = defaults.object(forKey: sentKey) as? Date
+        failed = defaults.string(forKey: failedKey)
     }
 
     // MARK: When
@@ -97,10 +143,11 @@ final class MorningStart: ObservableObject {
                 MainActor.assumeIsolated { self?.check() }
             },
         ]
-        following = Features.shared.follow(.morningClaude) { [weak self] _ in self?.check() }
-        // A window going (yours, or one this started): looked at again just after it ends.
-        watchingWindow = ClaudeLimit.shared.$reading
-            .compactMap { $0?.resets }
+        following = Features.shared.follow(morningFeature) { [weak self] _ in self?.check() }
+        // A window going (yours, or one this started), its account's: looked at again just after it ends.
+        let id = account.id
+        watchingWindow = ClaudeLimit.shared.$readings
+            .compactMap { $0[id]?.resets }
             .removeDuplicates()
             .sink { [weak self] resets in
                 MainActor.assumeIsolated { self?.chainAfter(resets) }
@@ -136,7 +183,7 @@ final class MorningStart: ObservableObject {
 
     /// Looked at again just after the window ending at `resets` does.
     private func chainAfter(_ resets: Date) {
-        guard Feature.claudeChain.isOn else { return }
+        guard chainFeature.isOn else { return }
         let at = max(resets.addingTimeInterval(30), Date().addingTimeInterval(5))
         if let fire = chainTimer?.fireDate, fire <= at, fire > Date() { return }
         chainTimer?.invalidate()
@@ -152,9 +199,9 @@ final class MorningStart: ObservableObject {
     func chainCheck(now: Date = Date()) {
         chainTimer?.invalidate()
         chainTimer = nil
-        guard Feature.claudeChain.isOn, !sending, Self.inHours(now, from: minutes) else { return }
+        guard chainFeature.isOn, !sending, Self.inHours(now, from: minutes) else { return }
         if let sent, now.timeIntervalSince(sent) < Self.apart { chainAfter(sent.addingTimeInterval(5 * 3600)); return }
-        ClaudeLimit.shared.readNow { [weak self] reading in
+        ClaudeLimit.shared.readNow(account: account) { [weak self] reading in
             guard let self else { return }
             if let reading, reading.isCurrent(at: Date()), let resets = reading.resets {
                 // Going already (you've been using it): after this one, then.
@@ -169,8 +216,8 @@ final class MorningStart: ObservableObject {
     func check(now: Date = Date()) {
         timer?.invalidate()
         timer = nil
-        guard Feature.morningClaude.isOn else { return }
-        let tried = defaults.object(forKey: Self.triedKey) as? Date
+        guard morningFeature.isOn else { return }
+        let tried = defaults.object(forKey: triedKey) as? Date
         if Self.isDue(now: now, minutes: minutes, tried: tried) || retrying(now: now, tried: tried) {
             send()
         }
@@ -190,10 +237,24 @@ final class MorningStart: ObservableObject {
         return tried >= at && now.timeIntervalSince(at) < Self.grace && now.timeIntervalSince(tried) >= Self.retry
     }
 
-    /// The time a quarter of an hour earlier (`by` -1) or later (1), within the day.
+    /// The time a quarter of an hour earlier (`by` -1) or later (1), within the day; and, kept in
+    /// step, the other account's two and a half hours from it.
     func move(by steps: Int) {
-        minutes = min(max(minutes + steps * 15, 0), 24 * 60 - 15)
-        defaults.set(minutes, forKey: Self.minutesKey)
+        set(min(max(minutes + steps * 15, 0), 24 * 60 - 15))
+        guard Self.inStep, let other = Self.all.first(where: { $0 !== self }) else { return }
+        other.set(Self.offset(minutes, by: account.isDefault ? Self.stagger : -Self.stagger))
+    }
+
+    /// Kept in step from now: the second account's put two and a half hours after the first's.
+    static func keepApart() {
+        inStep = true
+        personal?.set(offset(shared.minutes, by: stagger))
+    }
+
+    private func set(_ minutes: Int) {
+        guard minutes != self.minutes else { return }
+        self.minutes = minutes
+        defaults.set(minutes, forKey: minutesKey)
         check()
     }
 
@@ -227,14 +288,15 @@ final class MorningStart: ObservableObject {
         sending = true
         let now = Date()
         if !chained {
-            let tried = defaults.object(forKey: Self.triedKey) as? Date
+            let tried = defaults.object(forKey: triedKey) as? Date
             // A new morning: its tries counted afresh.
             if tried.map({ $0 < Self.moment(on: now, minutes: minutes) }) ?? true { triedToday = 0 }
             triedToday += 1
-            defaults.set(now, forKey: Self.triedKey)
+            defaults.set(now, forKey: triedKey)
         }
+        let account = self.account
         DispatchQueue.global(qos: .utility).async {
-            let result = Self.ask()
+            let result = Self.ask(account: account)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self.finished(result, chained: chained) }
             }
@@ -248,16 +310,17 @@ final class MorningStart: ObservableObject {
             sent = Date()
             failed = nil
             chainRetries = 0
-            defaults.set(sent, forKey: Self.sentKey)
+            defaults.set(sent, forKey: sentKey)
             // When this window ends, read a moment from now (and till then, five hours on).
             if let sent { chainAfter(sent.addingTimeInterval(5 * 3600)) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { ClaudeLimit.shared.readNow { _ in } }
-            defaults.removeObject(forKey: Self.failedKey)
-            Self.log.notice("Claude's window started early")
+            let account = self.account
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { ClaudeLimit.shared.readNow(account: account) { _ in } }
+            defaults.removeObject(forKey: failedKey)
+            Self.log.notice("Claude's window started early (\(self.account.name, privacy: .public))")
         case .failure(let why):
             failed = why.said
-            defaults.set(why.said, forKey: Self.failedKey)
-            Self.log.notice("Claude's morning prompt didn't go: \(why.said, privacy: .public)")
+            defaults.set(why.said, forKey: failedKey)
+            Self.log.notice("Claude's morning prompt didn't go (\(self.account.name, privacy: .public)): \(why.said, privacy: .public)")
             // A window's: once more, a few minutes on.
             if chained {
                 chainRetries += 1
@@ -284,10 +347,10 @@ final class MorningStart: ObservableObject {
     /// What it's run with (see `ClaudeCode.arguments`).
     nonisolated static let arguments = ClaudeCode.arguments(prompt)
 
-    /// The prompt sent, and answered (or why not), off the main thread.
-    nonisolated static func ask(in folder: URL = ClaudeCode.folder(), tool: URL? = ClaudeCode.tool(),
+    /// The prompt sent as `account`, and answered (or why not), off the main thread.
+    nonisolated static func ask(account: ClaudeAccount = .default, in folder: URL = ClaudeCode.folder(), tool: URL? = ClaudeCode.tool(),
                                 patience: TimeInterval = patience) -> Result<Void, Failure> {
-        switch ClaudeCode.run(prompt, in: folder, tool: tool, patience: patience) {
+        switch ClaudeCode.run(prompt, account: account, in: folder, tool: tool, patience: patience) {
         case .failure(.missing): return .failure(Failure(said: "Claude Code's command isn't installed"))
         case .failure(.unstartable): return .failure(Failure(said: "Claude Code couldn't be run"))
         case .failure(.tooLong): return .failure(Failure(said: "it took too long"))

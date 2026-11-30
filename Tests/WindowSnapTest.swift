@@ -111,3 +111,32 @@ enum PCLinkTest {
         }
     }
 }
+
+/// Each account's morning start: the second two and a half hours after the first, round the clock.
+/// Nothing's sent; each is made on a scratch store, never started.
+@MainActor
+enum MorningStaggerTest {
+    static func run() {
+        let check = Harness.check
+        check(MorningStart.offset(7 * 60, by: MorningStart.stagger) == 9 * 60 + 30, "7:00 and 2½ hours: 9:30")
+        check(MorningStart.offset(22 * 60 + 30, by: 150) == 60 && MorningStart.offset(0, by: -150) == 21 * 60 + 30,
+              "round midnight, either way")
+        check(MorningStart.offset(23 * 60 + 50, by: 0) == 23 * 60 + 45 && MorningStart.offset(7 * 60 + 7, by: 150) == 9 * 60 + 30,
+              "on a quarter hour, before 23:45")
+        let suite = "local.scratch.oyl-morning-stagger"
+        let scratch = UserDefaults(suiteName: suite)!
+        scratch.removePersistentDomain(forName: suite)
+        defer { scratch.removePersistentDomain(forName: suite) }
+        let first = MorningStart(account: .default, prefix: "t", morning: .morningClaude, chain: .claudeChain, defaults: scratch)
+        let other = ClaudeAccount(name: "personal", folder: URL(fileURLWithPath: "/tmp/none"))
+        let second = MorningStart(account: other, prefix: "t.personal", morning: .morningClaudePersonal, chain: .claudeChainPersonal,
+                                  after: first.minutes, defaults: scratch)
+        check(first.minutes == 7 * 60 && second.minutes == 9 * 60 + 30, "the second begins 2½ hours after the first")
+        check(first.morningFeature != second.morningFeature && first.chainFeature != second.chainFeature, "each its own switches")
+        scratch.set(11 * 60, forKey: "t.personal.minutes")
+        let kept = MorningStart(account: other, prefix: "t.personal", morning: .morningClaudePersonal, chain: .claudeChainPersonal,
+                                after: first.minutes, defaults: scratch)
+        check(kept.minutes == 11 * 60, "its own time kept, once it has one")
+        check(Feature.offToBegin.contains(.morningClaudePersonal) && Feature.offToBegin.contains(.claudeChainPersonal), "off to begin with")
+    }
+}

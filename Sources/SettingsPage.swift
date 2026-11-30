@@ -47,6 +47,8 @@ struct SettingsPage: View {
     @ObservedObject var radar = AgentRadar.shared
     @ObservedObject var features = Features.shared
     @ObservedObject var morning = MorningStart.shared
+    /// (The second account's, redrawn as it changes; Claude Code's own's again if there's none.)
+    @ObservedObject var morningPersonal = MorningStart.personal ?? MorningStart.shared
     @ObservedObject var chimes = ChimeSettings.shared
 
     var body: some View {
@@ -199,13 +201,26 @@ struct SettingsPage: View {
                                              NSWorkspace.shared.open(folder)
                                          }, isButton: true))
             }
-            let morning = MorningStart.shared
-            items.append(SettingItem(id: Feature.morningClaude.rawValue, title: "☀ Claude at \(morning.time)",
-                                     hint: "Each morning at \(morning.time), a one-word prompt to Claude (Haiku, through Claude Code, on your plan) starts your 5-hour limit window, so it resets that much sooner. ‹ › change the time. The Mac has to be awake: missed while it sleeps, it's sent when it wakes, within 4 hours. " + morning.lastSaid,
-                                     isOn: Feature.morningClaude.isOn, action: { Features.shared.toggle(.morningClaude) },
-                                     adjust: (down: { morning.move(by: -1) }, up: { morning.move(by: 1) })))
-            items.append(feature(.claudeChain, "↻ And as each one ends",
-                                 "When a window ends with none going, another one-word prompt starts the next, till 2 AM: from \(morning.time), at \(morning.chainSaid) if you're not using Claude meanwhile (it waits for yours if you are)"))
+            // Each account's, with the switch that keeps them two and a half hours apart.
+            let starts = MorningStart.all, several = starts.count > 1
+            for start in starts {
+                let name = start.account.name.capitalized
+                let apart = several && MorningStart.inStep ? " (the other account's moves with it, 2½ hours apart)" : ""
+                items.append(SettingItem(id: start.morningFeature.rawValue, title: several ? "☀ \(name) at \(start.time)" : "☀ Claude at \(start.time)",
+                                         hint: "Each morning at \(start.time), a one-word prompt to Claude (Haiku, through Claude Code, on \(several ? "your \(start.account.name) account" : "your plan")) starts its 5-hour limit window, so it resets that much sooner. ‹ › change the time\(apart). The Mac has to be awake: missed while it sleeps, it's sent when it wakes, within 4 hours. " + start.lastSaid,
+                                         isOn: start.morningFeature.isOn, action: { Features.shared.toggle(start.morningFeature) },
+                                         adjust: (down: { start.move(by: -1) }, up: { start.move(by: 1) })))
+                items.append(feature(start.chainFeature, several ? "↻ \(name) as each ends" : "↻ And as each one ends",
+                                     "When \(several ? "its" : "a") window ends with none going, another one-word prompt starts the next, till 2 AM: from \(start.time), at \(start.chainSaid) if you're not using \(several ? "that account" : "Claude") meanwhile (it waits for yours if you are)"))
+            }
+            if several {
+                items.append(SettingItem(id: MorningStart.inStepKey, title: "⇄ Kept 2½ h apart",
+                                         hint: "Moving either account's morning time moves the other's to stay two and a half hours from it, so one window's always fresh while the other's used",
+                                         isOn: MorningStart.inStep, action: {
+                                             MorningStart.shared.objectWillChange.send()
+                                             if MorningStart.inStep { MorningStart.inStep = false } else { MorningStart.keepApart() }
+                                         }))
+            }
             if let front = state.front, !radar.knows(front.id) {
                 items.append(SettingItem(id: "front", title: "Watch \(front.name)", hint: "As an agent: \(hint(for: front))",
                                          action: { radar.add(front) }, isButton: true))

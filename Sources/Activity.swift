@@ -1104,8 +1104,11 @@ struct ClaudeWindowRow: View {
         .contentShape(Rectangle())
         .settingsMenu(.notch) {
             FeatureToggle(.claudeLimitBar, "On the bar, beside the notch (what's left)")
-            FeatureToggle(.morningClaude, "Started early each morning, at \(MorningStart.shared.time)")
-            FeatureToggle(.claudeChain, "Started again as each one ends, till 2 AM")
+            // This account's own.
+            if let start = MorningStart.of(account) {
+                FeatureToggle(start.morningFeature, "Started early each morning, at \(start.time)")
+                FeatureToggle(start.chainFeature, "Started again as each one ends, till 2 AM")
+            }
             FeatureToggle(.claudeLimit, "Here, on the usage page")
         }
     }

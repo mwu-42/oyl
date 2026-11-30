@@ -85,15 +85,15 @@ final class ClaudeLimit: ObservableObject {
         accounts.compactMap { account in readings[account.id].flatMap { $0.isCurrent(at: now) ? (account, $0) : nil } }
     }
 
-    /// Read now, whatever the settings, for Claude Code's own account (for the windows started
-    /// one after another, see `MorningStart`): `done` told what it says, nil if it didn't say.
-    func readNow(_ done: @escaping @MainActor (Reading?) -> Void) {
+    /// Read now, whatever the settings, for `account` (for the windows started one after another,
+    /// see `MorningStart`): `done` told what it says, nil if it didn't say.
+    func readNow(account: ClaudeAccount = .default, _ done: @escaping @MainActor (Reading?) -> Void) {
         DispatchQueue.global(qos: .utility).async {
-            let result = ClaudeCode.run("/usage", account: .default, patience: 30)
+            let result = ClaudeCode.run("/usage", account: account, patience: 30)
             let read: Reading? = if case .success(let output) = result, output.status == 0 { Self.parse(output.said) } else { nil }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    if let read { self.set(read, for: .default) }
+                    if let read { self.set(read, for: account) }
                     done(read)
                 }
             }

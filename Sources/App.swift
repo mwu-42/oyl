@@ -50,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TailnetPC.shared.start()
         controller = NotchController(nowPlaying: NowPlaying(), timers: TimerStore(), awake: awake,
                                      agents: AgentMonitor())
-        MorningStart.shared.start()
+        MorningStart.all.forEach { $0.start() }
         ScreenshotHold.shared.start()
         WindowSnap.shared.start()
 

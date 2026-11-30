@@ -86,6 +86,9 @@ enum Feature: String, CaseIterable, Sendable {
     case morningClaude
     /// And another as each window ends, if none's going, till 2 AM.
     case claudeChain
+    /// The second account's (personal's), each of the same, two and a half hours after Claude
+    /// Code's own's (see `MorningStart.personal`).
+    case morningClaudePersonal, claudeChainPersonal
     /// A window dragged up toward the notch: places to drop it, the left half, the middle, the
     /// right half (see `WindowSnap`).
     case windowSnapping
@@ -98,7 +101,7 @@ enum Feature: String, CaseIterable, Sendable {
     var isOn: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? !Self.offToBegin.contains(self) }
 
     /// Off till they're turned on: what sends things in your name.
-    static let offToBegin: Set<Feature> = [.morningClaude, .agentSounds, .holdScreenshots, .claudeLimitBar, .claudeChain, .remoteUsage]
+    static let offToBegin: Set<Feature> = [.morningClaude, .agentSounds, .holdScreenshots, .claudeLimitBar, .claudeChain, .remoteUsage, .morningClaudePersonal, .claudeChainPersonal]
 
     /// What a gesture does, if it can be turned off.
     init?(_ gesture: HandGesture) {
