@@ -340,10 +340,16 @@ final class NotchState: ObservableObject {
         projectsForwarding = projects.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
 
-    /// The inbox page's list: its open tasks, as far as they show before they scroll.
+    /// The inbox page's list: its open tasks, and toyl's all part under them, as far as they show
+    /// before they scroll.
     var inboxListHeight: CGFloat {
-        min(InboxLayout.height(rows: tod.inbox.count), CGFloat(Layout.maxVisibleIdeaRows) * Layout.ideaRowHeight)
+        min(InboxLayout.height(rows: tod.inbox.count) + InboxLayout.allHeight(tod.allLists, open: inboxOpenLists),
+            CGFloat(Self.inboxRowsFit) * Layout.ideaRowHeight)
     }
+    /// toyl's lists opened out on the inbox page (all shut each time it's come to).
+    @Published var inboxOpenLists: Set<String> = []
+    /// As many rows as show on the inbox page before it scrolls.
+    static let inboxRowsFit = 10
 
     /// The pages with tabs, in order: Oyl's own (always), then those turned on, then the settings
     /// (always).

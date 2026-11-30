@@ -492,15 +492,23 @@ enum ToylTest {
         let scratch = files.temporaryDirectory.appendingPathComponent("oyl-inbox-\(getpid())", isDirectory: true)
         defer { try? files.removeItem(at: scratch) }
         try? files.createDirectory(at: scratch, withIntermediateDirectories: true)
-        for line in ["return library books", "call the dentist tomorrow 3pm", "essay draft fri 5pm #cs", "pay rent yesterday", "buy stamps"] {
+        for line in ["/list cs", "/list groceries", "return library books", "call the dentist tomorrow 3pm", "essay draft fri 5pm #cs",
+                     "pay rent yesterday", "buy stamps",
+                     "problem set 4 mon #cs", "read chapter 7 #cs", "milk #groceries", "eggs #groceries", "bread #groceries"] {
             _ = toyl(["add", "--json", line], in: scratch)
         }
         let store = TodStore(toyl: scratch)
         guard settle(until: { store.isAvailable }) else { Harness.check(false, "no scratch list"); return }
+        let all = store.allLists
+        Harness.check(all.count >= 2 && !all.contains { $0.list.id == "inbox" || $0.list.isDump } && all.allSatisfy { !$0.tasks.isEmpty },
+                      "toyl's all: the lists out, not the inbox or the ideas, each with its open tasks (\(all.map(\.list.name)))")
+        Harness.check(InboxLayout.allHeight(all, open: []) == 10 + 18 + CGFloat(all.count) * Layout.ideaRowHeight
+                      && InboxLayout.allHeight(all, open: [all[0].list.id]) > InboxLayout.allHeight(all, open: []), "shut, a row a list; opened, its tasks too")
+        let first = all.first?.list.id ?? ""
         for (name, look) in [("gargoyle", NotchTheme.standard), ("midnight", NotchTheme.midnight)] {
             let view = VStack(spacing: 20) {
-                InboxLayout(tod: store, draft: LocalState(""), editing: false, listHeight: 200, resign: {})
-                InboxLayout(tod: store, draft: LocalState("water the plants"), editing: true, listHeight: 200, resign: {})
+                InboxLayout(tod: store, draft: LocalState(""), editing: false, listHeight: 400, resign: {}, open: .constant([]))
+                InboxLayout(tod: store, draft: LocalState("water the plants"), editing: true, listHeight: 400, resign: {}, open: .constant([first]))
             }
             .frame(width: 440)
             .padding(.vertical, 12)

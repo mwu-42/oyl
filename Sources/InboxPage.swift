@@ -5,6 +5,19 @@ extension TodStore {
     /// The inbox's open tasks, in its order: the newest at the top.
     var inbox: [Task] { tasks.filter { $0.listId == "inbox" && !$0.done } }
 
+    /// toyl's all page, as the inbox page shows it under the inbox: each list that's out (not the
+    /// inbox, the ideas or one put away) with its open tasks (not those put off for someday), in
+    /// toyl's order; none without toyl.
+    /// shortcut: toyl's groups of lists aren't shown as headings, only the lists; show them if
+    /// the owner wants toyl's look exactly.
+    var allLists: [(list: List, tasks: [Task])] {
+        guard source == .toyl else { return [] }
+        return lists.filter { $0.id != "inbox" && !$0.isDump && !$0.isArchived }.compactMap { list in
+            let open = tasks.filter { $0.listId == list.id && !$0.done && !$0.someday }
+            return open.isEmpty ? nil : (list, open)
+        }
+    }
+
     /// A task put into the inbox (its id); nil if there's nothing to add, or no list. With toyl,
     /// through toyl's own quick add (`toyl add`), so it's read just as toyl reads it ("essay fri
     /// 5pm", "#cs" for a list, "~30m", " // a note"), a slash word first making something else
@@ -26,14 +39,17 @@ extension TodStore {
 
 /// The inbox page: a field to put a task straight into the inbox (toyl's, with toyl here, else
 /// tod's), and under it what's in the inbox, the newest at the top, each with a ring to check it
-/// off and when it's due. In Midnight Oyl it's engraved, its rows drifting in one after another.
+/// off and when it's due; then, with toyl, its all page: each list a dropdown, all of them shut
+/// each time the page opens. In Midnight Oyl it's engraved, its rows drifting in one after another.
 struct InboxPage: View {
     @ObservedObject var tod: TodStore
     @ObservedObject var state: NotchState
 
     var body: some View {
         InboxLayout(tod: tod, draft: state.inboxDraft, editing: state.isEditing, listHeight: state.inboxListHeight,
-                    resign: state.resignKeyboard)
+                    resign: state.resignKeyboard, open: $state.inboxOpenLists)
+            // Every list shut, each time it's come to.
+            .onAppear { state.inboxOpenLists = [] }
     }
 }
 
@@ -45,6 +61,8 @@ struct InboxLayout: View {
     let editing: Bool
     let listHeight: CGFloat
     let resign: () -> Void
+    /// toyl's lists opened out (by id), in the all part.
+    @Binding var open: Set<String>
     @Environment(\.notchTheme) private var theme
     /// What the last line came to, said under the field for a moment: something a slash word made
     /// ("Made the list “groceries”"), or toyl's no.
@@ -60,6 +78,13 @@ struct InboxLayout: View {
     /// With nothing in it, room for the hint.
     static func height(rows: Int) -> CGFloat { rows == 0 ? 30 : CGFloat(rows) * Layout.ideaRowHeight }
 
+    /// The all part's height: its heading, a row for each list, and those opened out's tasks.
+    static func allHeight(_ lists: [(list: TodStore.List, tasks: [TodStore.Task])], open: Set<String>) -> CGFloat {
+        guard !lists.isEmpty else { return 0 }
+        let rows = lists.count + lists.filter { open.contains($0.list.id) }.reduce(0) { $0 + $1.tasks.count }
+        return 10 + 18 + CGFloat(rows) * Layout.ideaRowHeight
+    }
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let tasks = tod.inbox
@@ -73,14 +98,12 @@ struct InboxLayout: View {
                 if !tod.isAvailable {
                     hint(tod.source == .toyl ? "toyl's list can't be read just now. It's back as soon as it can be."
                          : "Oyl adds to toyl's inbox, or tod's. Install one, and its inbox is here.")
-                } else if tasks.isEmpty {
-                    hint(tod.source == .toyl
-                         ? "Nothing in the inbox. Type a task and Return: “essay fri 5pm”, “#cs” to put it in a list, or “/list groceries” to make one."
-                         : "Nothing in the inbox. Type a task and Return: “essay fri 5pm”, or “#cs” to put it in a list.")
-                } else if Self.height(rows: tasks.count) <= listHeight + 0.5 {
-                    list(tasks, now: context.date)
+                } else if tasks.isEmpty, tod.allLists.isEmpty {
+                    hint(emptyHint)
+                } else if Self.height(rows: tasks.count) + Self.allHeight(tod.allLists, open: open) <= listHeight + 0.5 {
+                    lists(tasks, now: context.date)
                 } else {
-                    ScrollView(.vertical, showsIndicators: false) { list(tasks, now: context.date) }
+                    ScrollView(.vertical, showsIndicators: false) { lists(tasks, now: context.date) }
                         .frame(height: listHeight)
                 }
             }
@@ -124,6 +147,74 @@ struct InboxLayout: View {
                     .modifier(IdeaDrift(order: offset, on: theme == .midnight))
             }
         }
+    }
+
+    private var emptyHint: String {
+        tod.source == .toyl
+            ? "Nothing in the inbox. Type a task and Return: “essay fri 5pm”, “#cs” to put it in a list, or “/list groceries” to make one."
+            : "Nothing in the inbox. Type a task and Return: “essay fri 5pm”, or “#cs” to put it in a list."
+    }
+
+    /// The inbox's (or, with none, the hint), then toyl's all part under it.
+    private func lists(_ tasks: [TodStore.Task], now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if tasks.isEmpty {
+                hint(emptyHint).frame(minHeight: 30, alignment: .topLeading)
+            } else {
+                list(tasks, now: now)
+            }
+            let all = tod.allLists
+            if !all.isEmpty {
+                Text("All")
+                    .notchFont(size: 10, weight: .semibold, role: .label)
+                    .foregroundStyle(.white.opacity(0.45))
+                    .frame(height: 18, alignment: .bottom)
+                    .padding(.top, 10)
+                ForEach(all, id: \.list.id) { entry in
+                    dropdown(entry.list, count: entry.tasks.count)
+                    if open.contains(entry.list.id) {
+                        ForEach(Array(entry.tasks.enumerated()), id: \.element.id) { offset, task in
+                            InboxRow(task: task, now: now) { tod.toggle(task.id) }
+                                .padding(.leading, 18)
+                                .modifier(IdeaDrift(order: offset, on: theme == .midnight))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A list's row in the all part: shut, its name and how many; clicked, its tasks under it.
+    private func dropdown(_ list: TodStore.List, count: Int) -> some View {
+        let opened = open.contains(list.id)
+        return Button {
+            withAnimation(theme == .midnight ? .easeInOut(duration: 0.35) : .easeOut(duration: 0.18)) {
+                if opened { open.remove(list.id) } else { open.insert(list.id) }
+            }
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "chevron.right")
+                    .notchSymbol(size: 8, weight: .bold)
+                    .foregroundStyle(.white.opacity(0.5))
+                    .rotationEffect(.degrees(opened ? 90 : 0))
+                    .frame(width: 10)
+                Circle()
+                    .fill(theme.tint(list.color))
+                    .frame(width: 6, height: 6)
+                Text(list.name)
+                    .notchFont(size: 12, weight: .medium)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(1)
+                Text("\(count)")
+                    .notchFont(size: 10.5, weight: .medium, digits: true)
+                    .foregroundStyle(.white.opacity(0.4))
+                Spacer(minLength: 0)
+            }
+            .frame(height: Layout.ideaRowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(opened ? "Fold \(list.name) away" : "Open \(list.name) out: its \(count) open task\(count == 1 ? "" : "s")")
     }
 
     private func submit() {
