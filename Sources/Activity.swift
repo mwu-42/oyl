@@ -716,12 +716,28 @@ struct ClaudeGraph: View {
         totals?.accounts[account.id] ?? TokenUsage.Series()
     }
 
+    /// Other computers' on `account` (by its name; any whose account isn't here, on the first's).
+    private func remote(_ account: ClaudeAccount, mark: Int) -> [TokenUsage.RemoteShare] {
+        let names = Set(accounts.map(\.name))
+        return (totals?.remote ?? []).filter { $0.account == account.name || (mark == 0 && !names.contains($0.account)) }
+    }
+
+    /// What's stacked in each slot, bottom up: each account's own, then its other computers', striped.
+    private func segments(_ span: ClaudeSpan, page: Int) -> [(values: [Double], mark: Int, striped: Bool)] {
+        accounts.enumerated().flatMap { mark, account in
+            [(span.values(series(account), spent: spent, page: page), mark, false)]
+                + remote(account, mark: mark).map { (span.values($0.series, spent: spent, page: page), mark, true) }
+        }
+    }
+
     @ViewBuilder private func bars(_ span: ClaudeSpan, page: Int, midnight: Bool) -> some View {
-        let columns = accounts.map { span.values(series($0), spent: spent, page: page) }
-        let colors = accounts.indices.map { ClaudeWindowRow.color($0, theme: theme) }
+        let segments = self.segments(span, page: page)
+        let columns = segments.map(\.values)
+        let colors = segments.map { ClaudeWindowRow.color($0.mark, theme: theme) }
+        let stripes = segments.map(\.striped)
         let count = span.count
         let sums = (0..<count).map { slot in columns.reduce(0) { $0 + ($1.indices.contains(slot) ? $1[slot] : 0) } }
-        let peak = span.peak(accounts.map(series), spent: spent)
+        let peak = span.peak(accounts.map(series) + (totals?.remote ?? []).map(\.series), spent: spent)
         // The slot it is now: the latest page's last.
         let current = page == 0 ? count - 1 : -1
         ZStack(alignment: .topLeading) {
@@ -739,7 +755,23 @@ struct ClaudeGraph: View {
                         let height = max(size.height * CGFloat(column[index] / peak), 1.5)
                         let bar = CGRect(x: x, y: bottom - height, width: width, height: height)
                         let shade = colors[account].opacity(index == current ? 1 : midnight ? 0.7 : 0.8)
-                        canvas.fill(Path(roundedRect: bar, cornerRadius: min(1.5, width / 2)), with: .color(shade))
+                        let shape = Path(roundedRect: bar, cornerRadius: min(1.5, width / 2))
+                        if stripes[account] {
+                            // Another computer's: paler, with stripes across.
+                            canvas.fill(shape, with: .color(shade.opacity(0.4)))
+                            var lines = Path()
+                            var x = bar.minX - bar.height
+                            while x < bar.maxX {
+                                lines.move(to: CGPoint(x: x, y: bar.maxY))
+                                lines.addLine(to: CGPoint(x: x + bar.height, y: bar.minY))
+                                x += 3.5
+                            }
+                            var striped = canvas
+                            striped.clip(to: shape)
+                            striped.stroke(lines, with: .color(shade), lineWidth: 1.2)
+                        } else {
+                            canvas.fill(shape, with: .color(shade))
+                        }
                         bottom -= height
                     }
                 }
@@ -797,7 +829,10 @@ struct ClaudeGraph: View {
     }
 
     private func legend(_ account: ClaudeAccount, mark: Int, span: ClaudeSpan, page: Int) -> some View {
-        let sums = span.sums(series(account), page: page)
+        let own = span.sums(series(account), page: page)
+        let others = remote(account, mark: mark).map { ($0.device, span.sums($0.series, page: page)) }
+        // This Mac's and the others' together, and each other's said after.
+        let sums = others.reduce(own) { ($0.tokens + $1.1.tokens, $0.output + $1.1.output, $0.spent + $1.1.spent) }
         let color = ClaudeWindowRow.color(mark, theme: theme)
         return HStack(spacing: 6) {
             RoundedRectangle(cornerRadius: 1.5).fill(color).frame(width: 8, height: 8)
@@ -809,6 +844,13 @@ struct ClaudeGraph: View {
                 .notchFont(size: 11, weight: .medium, digits: true)
                 .foregroundStyle(.white.opacity(sums.tokens > 0 ? 0.85 : 0.4))
                 .lineLimit(1)
+            ForEach(others, id: \.0) { device, share in
+                Text("\(device) \(ActivityPage.tokens(share.tokens))")
+                    .notchFont(size: 10, weight: .medium, digits: true)
+                    .foregroundStyle(color.opacity(0.75))
+                    .lineLimit(1)
+                    .help("Of them, on \(device): \(ActivityPage.tokens(share.tokens)) tokens, \(ClaudeUsageRows.dollars(share.spent)) (striped on the bars)")
+            }
         }
     }
 }

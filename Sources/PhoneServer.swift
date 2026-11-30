@@ -40,8 +40,9 @@ struct PhoneRequest: Equatable {
     // (Room in the body for a long check-in.)
     static let headLimit = 8192, bodyLimit = 16384
 
-    /// What's come in so far, read as a request if it's all there.
-    static func parse(_ data: Data) -> Parsed {
+    /// What's come in so far, read as a request if it's all there (its body no bigger than
+    /// `bodyLimit`).
+    static func parse(_ data: Data, bodyLimit: Int = bodyLimit) -> Parsed {
         let end = Data("\r\n\r\n".utf8)
         guard let split = data.range(of: end) else { return data.count > headLimit ? .tooLarge : .incomplete }
         guard split.lowerBound <= headLimit, let head = String(data: data[..<split.lowerBound], encoding: .utf8) else {
@@ -282,22 +283,29 @@ final class PhoneServer: @unchecked Sendable {
     private var open = 0
     private let respond: @MainActor (PhoneRequest) -> PhoneResponse
     private let status: @MainActor (Status) -> Void
-    /// Listening on this address alone (to try it out), not every one the Mac has.
+    /// Listening on this address alone (to try it out, or the tailnet's only), not every one the
+    /// Mac has.
     private let only: NWEndpoint.Host?
+    /// How big a request's body can be, and how long a connection's given.
+    private let bodyLimit: Int
+    private let patience: TimeInterval
 
     static let mostOpen = 16
     static let timeout: TimeInterval = 10
 
-    init(only: NWEndpoint.Host? = nil, respond: @escaping @MainActor (PhoneRequest) -> PhoneResponse,
-         status: @escaping @MainActor (Status) -> Void) {
+    init(only: NWEndpoint.Host? = nil, bodyLimit: Int = PhoneRequest.bodyLimit, timeout: TimeInterval = PhoneServer.timeout,
+         respond: @escaping @MainActor (PhoneRequest) -> PhoneResponse, status: @escaping @MainActor (Status) -> Void) {
         self.only = only
+        self.bodyLimit = bodyLimit
+        self.patience = timeout
         self.respond = respond
         self.status = status
     }
 
-    /// Listens on `port`, or the next free one of the few after it.
-    func start(port: UInt16) {
-        queue.async { self.listen(on: port, tries: 8) }
+    /// Listens on `port`, or the next free one of the few after it; `exactly`, on that one or
+    /// none (for a port something else has been told).
+    func start(port: UInt16, exactly: Bool = false) {
+        queue.async { self.listen(on: port, tries: exactly ? 1 : 8) }
     }
 
     func stop() {
@@ -370,15 +378,15 @@ final class PhoneServer: @unchecked Sendable {
             }
         }
         connection.start(queue: queue)
-        queue.asyncAfter(deadline: .now() + Self.timeout) { connection.cancel() }
+        queue.asyncAfter(deadline: .now() + patience) { connection.cancel() }
     }
 
     private func receive(_ connection: NWConnection, _ received: Data) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 16384) { [weak self] data, _, isComplete, error in
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { [weak self] data, _, isComplete, error in
             guard let self else { return }
             var received = received
             if let data { received.append(data) }
-            switch PhoneRequest.parse(received) {
+            switch PhoneRequest.parse(received, bodyLimit: self.bodyLimit) {
             case .incomplete:
                 if isComplete || error != nil { connection.cancel() } else { self.receive(connection, received) }
             case .bad:

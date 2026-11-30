@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// How many tokens Claude Code has been using, and what they'd cost at Anthropic's API prices
@@ -29,6 +30,37 @@ final class TokenUsage: ObservableObject {
         var unpriced = false
         /// Each account's, by its `ClaudeAccount.id`.
         var accounts: [String: Series] = [:]
+        /// Other computers' (see `RemoteUsage`), each on its account's bars.
+        var remote: [RemoteShare] = []
+    }
+
+    /// One other computer's, for the graph: what it's called, its account's name, and its series.
+    struct RemoteShare: Equatable {
+        let device: String
+        let account: String
+        let series: Series
+    }
+
+    /// A reply's tokens, output and cost put in `series`: its hour (by the clock's own seconds back
+    /// from this one, so a change to or from daylight saving doesn't shift them) and its day.
+    nonisolated static func add(tokens: Int, output: Int, cost: Double, at time: Date, to series: inout Series, now: Date,
+                                calendar: Calendar = .current) {
+        let today = calendar.startOfDay(for: now)
+        if let back = calendar.dateComponents([.day], from: calendar.startOfDay(for: time), to: today).day, (0..<days).contains(back) {
+            let day = days - 1 - back
+            series.daily[day] += tokens
+            series.dailyOutput[day] += output
+            series.dailySpend[day] += cost
+        }
+        let thisHour = calendar.dateInterval(of: .hour, for: now)?.start ?? now
+        let start = calendar.dateInterval(of: .hour, for: time)?.start ?? time
+        let back = Int((thisHour.timeIntervalSince(start) / 3600).rounded())
+        if (0..<hours).contains(back) {
+            let hour = hours - 1 - back
+            series.hours[hour] += tokens
+            series.hoursOutput[hour] += output
+            series.hoursSpend[hour] += cost
+        }
     }
 
     /// How many days back are kept, today's the last of them.
@@ -51,15 +83,30 @@ final class TokenUsage: ObservableObject {
 
     static let shared = TokenUsage()
 
-    /// Nil until the transcripts have been read once.
+    /// Nil until the transcripts have been read once; with other computers' (see `RemoteUsage`).
     @Published private(set) var totals: Totals?
+    /// This Mac's alone, as last read.
+    private var local: Totals?
+    private var hearing: AnyCancellable?
 
     private static let interval = 30.0
     private let reader = TranscriptReader()
     private let queue = DispatchQueue(label: "oyl.TokenUsage", qos: .utility)
     private var timer: Timer?
 
-    private init() {}
+    private init() {
+        // Another computer's sent: in at once.
+        hearing = RemoteUsage.shared.$devices
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.merge() } }
+    }
+
+    /// This Mac's, and the other computers' with it.
+    private func merge() {
+        guard var merged = local else { return }
+        merged.remote = RemoteUsage.shared.shares()
+        if merged != totals { totals = merged }
+    }
 
     func start() {
         guard timer == nil else { return }
@@ -82,8 +129,9 @@ final class TokenUsage: ObservableObject {
             let totals = reader.refresh()
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard let self, self.totals != totals else { return }
-                    self.totals = totals
+                    guard let self else { return }
+                    self.local = totals
+                    self.merge()
                 }
             }
         }
@@ -196,7 +244,6 @@ final class TranscriptReader: @unchecked Sendable {
 
         var totals = TokenUsage.Totals()
         totals.hour = calendar.component(.hour, from: now)
-        let thisHour = calendar.dateInterval(of: .hour, for: now)?.start ?? now
         let window = now.addingTimeInterval(-Self.fiveHours)
         var projects: [String: Int] = [:]
         for entry in entries {
@@ -205,23 +252,8 @@ final class TranscriptReader: @unchecked Sendable {
                 totals.spentLastFiveHours += entry.cost ?? 0
             }
             var series = totals.accounts[entry.account] ?? TokenUsage.Series()
-            if let back = calendar.dateComponents([.day], from: calendar.startOfDay(for: entry.time), to: today).day,
-               (0..<TokenUsage.days).contains(back) {
-                let day = TokenUsage.days - 1 - back
-                series.daily[day] += entry.tokens
-                series.dailyOutput[day] += entry.output
-                series.dailySpend[day] += entry.cost ?? 0
-            }
-            // Hours back by the clock's own seconds, so a change to or from daylight saving
-            // doesn't shift them.
-            let start = calendar.dateInterval(of: .hour, for: entry.time)?.start ?? entry.time
-            let back = Int((thisHour.timeIntervalSince(start) / 3600).rounded())
-            if (0..<TokenUsage.hours).contains(back) {
-                let hour = TokenUsage.hours - 1 - back
-                series.hours[hour] += entry.tokens
-                series.hoursOutput[hour] += entry.output
-                series.hoursSpend[hour] += entry.cost ?? 0
-            }
+            TokenUsage.add(tokens: entry.tokens, output: entry.output, cost: entry.cost ?? 0, at: entry.time, to: &series,
+                           now: now, calendar: calendar)
             totals.accounts[entry.account] = series
             guard entry.time >= today else { continue }
             let hour = calendar.component(.hour, from: entry.time)

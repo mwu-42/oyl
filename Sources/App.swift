@@ -46,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.awake = awake
         // Before the notch, so its window's sized for every account's row from the start.
         ClaudeLimit.shared.start()
+        RemoteUsage.shared.start()
         controller = NotchController(nowPlaying: NowPlaying(), timers: TimerStore(), awake: awake,
                                      agents: AgentMonitor())
         MorningStart.shared.start()

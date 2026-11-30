@@ -277,7 +277,8 @@ final class NotchState: ObservableObject {
         self.bedtime = bedtime
         // The battery's Oyl is on the Oyls page, which redraws with this.
         forwarding = Publishers.Merge3(power.objectWillChange, Features.shared.objectWillChange,
-                                       AgentRadar.shared.objectWillChange.merge(with: notes.objectWillChange))
+                                       AgentRadar.shared.objectWillChange.merge(with: notes.objectWillChange)
+                                           .merge(with: RemoteUsage.shared.objectWillChange))
             .sink { [weak self] _ in self?.objectWillChange.send() }
         // toyl's timers on the notch too, and what's done to them here back in toyl's file.
         timerMirroring = tod.$toylTimers.sink { [weak self] mirrored in
