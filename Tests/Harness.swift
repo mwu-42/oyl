@@ -27,6 +27,7 @@ enum Harness {
         if only == "morning" { MorningStaggerTest.run() }
         if only == "pc" { PCLinkTest.run(render: CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : nil) }
         if only == "snap" { WindowSnapTest.run(render: CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : nil) }
+        if only == "settings" { SettingsTest.run(render: CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : nil) }
         if only == "limit" { ClaudeLimitTest.run(render: CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : nil) }
         if only == "lyricslive" {
             Task { @MainActor in

@@ -39,7 +39,14 @@ struct SettingItem: Identifiable {
     }
 }
 
-/// Every setting there is, a section at a time, two to a row (each says what it does when
+/// A titled bunch of a section's settings (the title shown only when the section has more than one).
+struct SettingGroup: Identifiable {
+    let title: String
+    var items: [SettingItem]
+    var id: String { title }
+}
+
+/// Every setting there is, a section at a time, in groups, two to a row (each says what it does when
 /// pointed at); past as many rows as fit, they scroll. Opened from the Oyls page, or a right-click
 /// on the notch. Under them, what Oyl stands for.
 struct SettingsPage: View {
@@ -52,7 +59,7 @@ struct SettingsPage: View {
     @ObservedObject var chimes = ChimeSettings.shared
 
     var body: some View {
-        SettingsLayout(section: $state.settingsSection, items: Self.items(state.settingsSection, state: state),
+        SettingsLayout(section: $state.settingsSection, groups: Self.groups(state.settingsSection, state: state),
                        card: Self.showsPairing(state) ? AnyView(PhonePairingCard(phone: state.phone)) : nil)
     }
 
@@ -64,9 +71,15 @@ struct SettingsPage: View {
 
     // MARK: What's in each section
 
-    /// Every setting in `section` that does something in this look and on this Mac.
+    /// Every setting in `section` that does something in this look and on this Mac, in its groups
+    /// (none empty).
     @MainActor
-    static func items(_ section: SettingsSection, state: NotchState) -> [SettingItem] {
+    static func groups(_ section: SettingsSection, state: NotchState) -> [SettingGroup] {
+        groupsWithEmpties(section, state: state).filter { !$0.items.isEmpty }
+    }
+
+    @MainActor
+    private static func groupsWithEmpties(_ section: SettingsSection, state: NotchState) -> [SettingGroup] {
         let midnight = state.theme == .midnight
         let oyl = midnight ? "Moyl" : "Oyl"
         func feature(_ feature: Feature, _ title: String, _ hint: String) -> SettingItem {
@@ -74,7 +87,7 @@ struct SettingsPage: View {
         }
         switch section {
         case .notch:
-            var items = [
+            var music = [
                 feature(.musicPage, "Music page", "The song, its cover and controls"),
                 SettingItem(id: "lyrics", title: "Lyrics", hint: midnight ? "Floating in the sky under the notch, from song to song"
                                 : "Under the song, from song to song",
@@ -89,54 +102,58 @@ struct SettingsPage: View {
                     if state.showsLyricsClosed { state.showsLyrics = true }
                 },
             ]
-            items += [
+            music += [
                 feature(.visualizer, "Visualizer", "Listens to the music, for the wave and the beat"),
                 feature(.songTitleOpensPlayer, "Song name opens player", "Click the song's name for Spotify or Music"),
-                feature(.timersPage, "Timers page", "Timers and reminders"),
             ]
+            var pages = [feature(.timersPage, "Timers page", "Timers and reminders")]
             // With toyl here, its setting; and while it's toyl's list, toyl's ideas and no outline.
             if TodStore.hasToyl {
-                items.append(feature(.useToyl, "toyl in Oyl", "On: Oyl's to-dos, ideas, timers and lists are toyl's. Off: nothing of toyl's in Oyl, which goes back to its own (and tod's). Also on the notch's right-click"))
+                pages.append(feature(.useToyl, "toyl in Oyl", "On: Oyl's to-dos, ideas, timers and lists are toyl's. Off: nothing of toyl's in Oyl, which goes back to its own (and tod's). Also on the notch's right-click"))
             }
             if state.usesToyl {
-                items.append(feature(.inboxPage, "Inbox page", "Put a task in toyl's inbox, read as toyl reads it, and see what's there"))
+                pages.append(feature(.inboxPage, "Inbox page", "Put a task in toyl's inbox, read as toyl reads it, and see what's there"))
             } else {
-                items += [
+                pages += [
                     feature(.inboxPage, "Inbox page", "Put a task in tod's inbox (“#name” for a list), and see what's there"),
                     feature(.projectsPage, "Projects outline", "Areas, projects and their tasks, ideas and screenshots, as an outline in its own window (right-click the notch: Projects…), with reminders"),
                 ]
             }
-            items += [
-                feature(.awakePage, "Keep-awake page", "Keeping the Mac awake"),
+            pages.append(feature(.awakePage, "Keep-awake page", "Keeping the Mac awake"))
+            if !midnight {
+                pages.append(SettingItem(id: "mirror", title: "Mirror", hint: "The camera, for a look at yourself before a call",
+                                         isOn: state.showsMirror) { state.showsMirror.toggle() })
+            }
+            let stats = [
                 feature(.usagePage, "Claude page", "Claude Code's tokens and each account's 5-hour window, in the stats' group of tabs"),
                 feature(.githubPage, "GitHub page", "Your commits and GitHub's grid, in the stats' group of tabs"),
                 feature(.activityPage, "MacBook page", "The processor, memory, network, battery and the Mac's temperature"),
                 feature(.pcPage, "PC page", "Your PC's stats, whether it's up, and opening it in RustDesk (with Other computers on)"),
-                feature(.githubGrid, "GitHub grid", "Your GitHub contributions this past year, on the usage page, read with GitHub's gh tool"),
-                feature(.claudeLimit, "Claude's 5 hours", "On the usage page: how much of Claude's 5-hour limit window is used and when it resets, as Claude Code's /usage says, read every few minutes"),
+                feature(.githubGrid, "GitHub grid", "Your GitHub contributions this past year, on the GitHub page, read with GitHub's gh tool"),
+                feature(.claudeLimit, "Claude's 5 hours", "On the Claude page: how much of Claude's 5-hour limit window is used and when it resets, as Claude Code's /usage says, read every few minutes"),
                 feature(.claudeLimitBar, "5 hours on the bar", "On the menu bar, just right of the notch: how much of Claude's 5-hour limit window is left (5h 81% left), amber under 20%"),
-                feature(.commitTimeline, "Commits", "On the usage page: your commits today, hour by hour, from the git repositories Claude Code's worked in (yours only, unpushed ones too)"),
-                feature(.remoteUsage, "Other computers", "Claude Code's usage on your other computers (a PC), sent by a small script there over your tailnet, striped on the usage page's graph: Oyl listens on its tailnet address only, and only with its code. " + RemoteUsage.shared.said()),
+                feature(.commitTimeline, "Commits", "On the GitHub page: your commits today, hour by hour, from the git repositories Claude Code's worked in (yours only, unpushed ones too)"),
+                feature(.remoteUsage, "Other computers", "Claude Code's usage on your other computers (a PC), sent by a small script there over your tailnet, striped on the Claude page's graph, and its stats on the PC page: Oyl listens on its tailnet address only, and only with its code. " + RemoteUsage.shared.said()),
             ]
-            if !midnight {
-                items.append(SettingItem(id: "mirror", title: "Mirror", hint: "The camera, for a look at yourself before a call",
-                                         isOn: state.showsMirror) { state.showsMirror.toggle() })
-            }
-            items.append(feature(.haptics, "Haptics", "A tap of the trackpad as the notch pops and opens"))
-            return items
+            let notch = [
+                feature(.haptics, "Haptics", "A tap of the trackpad as the notch pops and opens"),
+                feature(.notchTopGuard, "Keep the bar up by the notch", "In a fullscreen app, reaching up into the notch doesn't bring the menu bar down: over the notch the pointer stops just short of the very top (nothing of the bar's is there), and the notch opens; beside it, the bar comes down as ever"),
+            ]
+            return [SettingGroup(title: "Music", items: music), SettingGroup(title: "Pages", items: pages),
+                    SettingGroup(title: "Stats", items: stats), SettingGroup(title: "The notch", items: notch)]
         case .oyls:
-            var items = [
+            var bar = [
                 SettingItem(id: "oyls", title: midnight ? "Moyls" : "Oyls on the bar", hint: "Every \(oyl), out for what's going on",
                             isOn: state.oylsVisible) { state.oylsVisible.toggle() },
                 SettingItem(id: "countdowns", title: "Countdowns", hint: "Beside timers' \(oyl)s all the time, not just at the end",
                             isOn: state.showsCountdowns) { state.showsCountdowns.toggle() },
             ]
             if !midnight {
-                items.append(SettingItem(id: "dim", title: "Dim the bar", hint: "The menu bar goes dark behind the Oyls",
-                                         isOn: state.dimsMenuBar) { state.dimsMenuBar.toggle() })
+                bar.append(SettingItem(id: "dim", title: "Dim the bar", hint: "The menu bar goes dark behind the Oyls",
+                                       isOn: state.dimsMenuBar) { state.dimsMenuBar.toggle() })
             }
-            items += [
-                feature(.spaceLabel, "Desktop's name", "Top left of the bar: the desktop you're on. Click it to rename it"),
+            bar.append(feature(.spaceLabel, "Desktop's name", "Top left of the bar: the desktop you're on. Click it to rename it"))
+            let which = [
                 feature(.agentOyls, "Agents' \(oyl)s", "One for each agent at work"),
                 feature(.musicOyl, "Music \(oyl)", "Dancing (or reading) to what's playing"),
                 feature(.timerOyls, "Timers' \(oyl)s", "One for each timer and reminder"),
@@ -147,33 +164,38 @@ struct SettingsPage: View {
                 feature(.selfieOyl, "Selfie \(oyl)", "Holding up a selfie just taken"),
                 feature(.hangoutOyl, "Hanging-out \(oyl)", "Out when nothing else is going on"),
             ]
-            return items
+            return [SettingGroup(title: "On the bar", items: bar), SettingGroup(title: "Which \(oyl)s", items: which)]
         case .agents:
-            var items = [
+            var watching = [
                 feature(.claudeCode, "Claude Code", "In a terminal, an editor or the Claude app's Code tab"),
                 feature(.claudeChats, "Claude app chats", "The chat showing in the Claude app"),
                 feature(.cowork, "Cowork tasks", "Each of the Claude app's Cowork tasks"),
             ]
             let radar = AgentRadar.shared
             for agent in radar.all {
-                items.append(SettingItem(id: agent.id, title: agent.title, hint: hint(for: agent), isOn: radar.isOn(agent),
+                watching.append(SettingItem(id: agent.id, title: agent.title, hint: hint(for: agent), isOn: radar.isOn(agent),
                                          action: { radar.set(agent, on: !radar.isOn(agent)) },
                                          remove: agent.added ? { radar.remove(agent) } : nil))
             }
             for agent in radar.suggestions {
-                items.append(SettingItem(id: "suggested " + agent.id, title: "\(agent.name)?",
+                watching.append(SettingItem(id: "suggested " + agent.id, title: "\(agent.name)?",
                                          hint: "Seems to use AI. Click to watch it as an agent", action: { radar.add(agent) },
                                          remove: { radar.decline(agent) }))
             }
-            items.append(feature(.discovery, "Find new agents", "Offer to watch apps that talk to an AI service"))
-            items.append(feature(.agentSounds, "🔔 Sound when Claude's done",
+            watching.append(feature(.discovery, "Find new agents", "Offer to watch apps that talk to an AI service"))
+            if let front = state.front, !radar.knows(front.id) {
+                watching.append(SettingItem(id: "front", title: "Watch \(front.name)", hint: "As an agent: \(hint(for: front))",
+                                            action: { radar.add(front) }, isButton: true))
+            }
+            var sounds = [SettingItem]()
+            sounds.append(feature(.agentSounds, "🔔 Sound when Claude's done",
                                  "A low, soft sound as a Claude finishes its turn (three notes rising), another as it starts waiting for you, for a permission or a question (two soft taps); each place it runs can have its own"))
             if Feature.agentSounds.isOn {
                 // Each place a Claude's been seen running, and everywhere else: click to hear it, ‹ › for another.
                 let chimes = ChimeSettings.shared
                 // How loud: ‹ › by a tenth, clicked to hear it (as the first place's sound).
                 let heard = { chimes.voice(for: chimes.sources.first ?? ChimeSettings.elsewhere).play(.done, midnight: midnight) }
-                items.append(SettingItem(id: "chime volume", title: "🔊 Volume: \(chimes.volumeSaid)",
+                sounds.append(SettingItem(id: "chime volume", title: "🔊 Volume: \(chimes.volumeSaid)",
                                          hint: "How loud the sounds are, of the Mac's own volume: ‹ › a tenth quieter or louder, from 10% to 150% (past 100%, Oyl's own tones louder still; macOS's and the sounds folder's are at their loudest by then); click to hear it",
                                          action: heard, isButton: true,
                                          adjust: (down: {
@@ -184,7 +206,7 @@ struct SettingsPage: View {
                                              heard()
                                          })))
                 for source in chimes.sources + [ChimeSettings.elsewhere] {
-                    items.append(SettingItem(id: "chime " + source, title: "🔔 \(source): \(chimes.says(source))",
+                    sounds.append(SettingItem(id: "chime " + source, title: "🔔 \(source): \(chimes.says(source))",
                                              hint: "Click to hear it; ‹ › for another: Oyl's tones, any sound file in its sounds folder, macOS's, or none",
                                              action: { chimes.voice(for: source).play(.done, midnight: midnight) }, isButton: true,
                                              adjust: (down: {
@@ -195,7 +217,7 @@ struct SettingsPage: View {
                                                  chimes.voice(for: source).play(.done, midnight: midnight)
                                              })))
                 }
-                items.append(SettingItem(id: "chime folder", title: "Sounds folder…",
+                sounds.append(SettingItem(id: "chime folder", title: "Sounds folder…",
                                          hint: "Any sound file put here (WAV, AIFF, MP3, M4A) can be a place's sound",
                                          action: {
                                              let folder = ChimeVoice.folder()
@@ -205,29 +227,27 @@ struct SettingsPage: View {
             }
             // Each account's, with the switch that keeps them two and a half hours apart.
             let starts = MorningStart.all, several = starts.count > 1
+            var mornings = [SettingItem]()
             for start in starts {
                 let name = start.account.name.capitalized
                 let apart = several && MorningStart.inStep ? " (the other account's moves with it, 2½ hours apart)" : ""
-                items.append(SettingItem(id: start.morningFeature.rawValue, title: several ? "☀ \(name) at \(start.time)" : "☀ Claude at \(start.time)",
+                mornings.append(SettingItem(id: start.morningFeature.rawValue, title: several ? "☀ \(name) at \(start.time)" : "☀ Claude at \(start.time)",
                                          hint: "Each morning at \(start.time), a one-word prompt to Claude (Haiku, through Claude Code, on \(several ? "your \(start.account.name) account" : "your plan")) starts its 5-hour limit window, so it resets that much sooner. ‹ › change the time\(apart). The Mac has to be awake: missed while it sleeps, it's sent when it wakes, within 4 hours. " + start.lastSaid,
                                          isOn: start.morningFeature.isOn, action: { Features.shared.toggle(start.morningFeature) },
                                          adjust: (down: { start.move(by: -1) }, up: { start.move(by: 1) })))
-                items.append(feature(start.chainFeature, several ? "↻ \(name) as each ends" : "↻ And as each one ends",
+                mornings.append(feature(start.chainFeature, several ? "↻ \(name) as each ends" : "↻ And as each one ends",
                                      "When \(several ? "its" : "a") window ends with none going, another one-word prompt starts the next, till 2 AM: from \(start.time), at \(start.chainSaid) if you're not using \(several ? "that account" : "Claude") meanwhile (it waits for yours if you are)"))
             }
             if several {
-                items.append(SettingItem(id: MorningStart.inStepKey, title: "⇄ Kept 2½ h apart",
+                mornings.append(SettingItem(id: MorningStart.inStepKey, title: "⇄ Kept 2½ h apart",
                                          hint: "Moving either account's morning time moves the other's to stay two and a half hours from it, so one window's always fresh while the other's used",
                                          isOn: MorningStart.inStep, action: {
                                              MorningStart.shared.objectWillChange.send()
                                              if MorningStart.inStep { MorningStart.inStep = false } else { MorningStart.keepApart() }
                                          }))
             }
-            if let front = state.front, !radar.knows(front.id) {
-                items.append(SettingItem(id: "front", title: "Watch \(front.name)", hint: "As an agent: \(hint(for: front))",
-                                         action: { radar.add(front) }, isButton: true))
-            }
-            return items
+            return [SettingGroup(title: "Watching", items: watching), SettingGroup(title: "Sounds", items: sounds),
+                    SettingGroup(title: "Morning start", items: mornings)]
         case .hands:
             let gestures = state.gestures
             var items = [
@@ -245,23 +265,25 @@ struct SettingsPage: View {
             if midnight {
                 items.append(feature(.rockGesture, "🤘 Hand pointer", "The rock sign: your hands become the mouse"))
             }
-            return items
+            return [SettingGroup(title: "Gestures", items: items)]
         case .keys:
-            var items = [
+            let shortcuts = [
                 feature(.screenshotTaps, "⌘⌘ Screenshot", "Command twice: a screenshot of part of the screen"),
                 feature(.offTaps, "⌃⌃⌃ Switch off", "Control three times: Oyl off for a while, or back on"),
                 feature(.themeKey, "⌃ ⌃ held: Other look", "Control once, then pressed again and held a moment: Midnight Oyl, or back to Oyl's look, from any app"),
                 feature(.themeSound, "⌃ ⌃ held: its sound", "As the look swaps: moonrise into Midnight Oyl, daybreak back, both rising (and a tap of the trackpad, with Haptics on)"),
                 feature(.songKeys, "⌃⌥← → Songs", "The song before, or the next, from any app"),
                 feature(.emojiKey, "⌘. Emoji", "The emoji picker, from any app, as on Windows"),
+                feature(.optionLatest, "Right ⌥ held: Latest Claude", "The right Option key held a moment on its own: straight to the Claude that last finished, or began waiting for you, with no slide through the desktops between"),
+            ]
+            let windows = [
                 feature(.windowSnapping, "Snapping windows", "Drag a window up toward the notch: three places to drop it come up under it, the left half, the middle (as big as it is) and the right half, where it'll go shown as you're over one"),
                 feature(.pictureInPicture, "⌃⌥P Picture in picture", "The window in front, kept up small over every desktop and fullscreen app (or right-click an app in Oyl's Dock); again to put it away"),
+            ]
+            var desktops = [
                 feature(.desktopsClock, "Time in the desktops", "The time and the day, over the list of your desktops"),
                 feature(.desktopsKey, "⇧⇧ Desktops", "The right Shift key twice, quickly: your desktops in a list, as four fingers up bring them (whatever macOS does with four fingers); twice again puts it away"),
                 feature(.missionControlGroups, "Groups in Mission Control", "Over macOS's own Mission Control: each group of your desktops marked under its row, and a group whose desktops aren't next to each other marked split, to drag back together there"),
-                feature(.shiftCamera, "⇧ held: Camera", "The right Shift key held a moment on its own: the camera on for gestures while it's held (even with them off on the notch), what it sees shown on the closed notch"),
-                feature(.optionLatest, "Right ⌥ held: Latest Claude", "The right Option key held a moment on its own: straight to the Claude that last finished, or began waiting for you, with no slide through the desktops between"),
-                feature(.cameraKeys, "⌃⌥ Camera", "Control and Option: the camera on for gestures for 3 s, wherever you are; twice, on till twice again"),
                 feature(.missionControl, "Out of the way", "Of Mission Control and the desktops"),
                 SettingItem(id: Feature.desktopsView.rawValue, title: "Four fingers up: desktops",
                             hint: !MissionControlSwipe.isTheSystems()
@@ -278,60 +300,73 @@ struct SettingsPage: View {
                 },
             ]
             if Feature.desktopsView.isOn, MissionControlSwipe.isTheSystems(), MissionControlSwipe.isOnThreeFingers() {
-                items.append(SettingItem(id: "freeFourFingers", title: "Free four fingers",
+                desktops.append(SettingItem(id: "freeFourFingers", title: "Free four fingers",
                                          hint: "macOS's four-finger swipe up and down turned off, so four fingers up are Oyl's; Mission Control keeps three (picking three fingers in Trackpad settings again turns it back on)",
                                          action: { MissionControlSwipe.setFourFingers(free: true) }, isButton: true))
             }
-            return items
+            let camera = [
+                feature(.shiftCamera, "⇧ held: Camera", "The right Shift key held a moment on its own: the camera on for gestures while it's held (even with them off on the notch), what it sees shown on the closed notch"),
+                feature(.cameraKeys, "⌃⌥ Camera", "Control and Option: the camera on for gestures for 3 s, wherever you are; twice, on till twice again"),
+            ]
+            return [SettingGroup(title: "Shortcuts", items: shortcuts), SettingGroup(title: "Desktops", items: desktops),
+                    SettingGroup(title: "Windows", items: windows), SettingGroup(title: "Camera", items: camera)]
         case .dock:
-            return [
+            let dock = [
                 SettingItem(id: "dock", title: "Oyl's Dock", hint: "Along the bottom, over the macOS Dock", isOn: state.showsDock) {
                     state.showsDock.toggle()
                 },
                 feature(.hidesMacDock, "Keep the macOS Dock down", "While Oyl's Dock is on, the macOS Dock never comes up at the bottom edge (your own setting's back once Oyl's is off, or Oyl's quit)"),
                 feature(.attentionMarks, "Apps asking for you", "A small mark at the bottom edge, under its icon, till you go to it: no more bouncing"),
+            ]
+            let shelf = [
                 feature(.shelf, "The shelf", "In the Dock: what's recent, to drag anywhere or convert"),
                 feature(.screenshotsShelf, "Screenshots on it", "Your latest screenshots (light green)"),
                 feature(.savedShelf, "Downloads on it", "What's just been downloaded, AirDropped or saved from a text (blue)"),
                 feature(.airDropShelf, "AirDrops shown on it", "What comes by AirDrop: the Dock up, the shelf open and it picked out, not a Finder window (other apps' Show in Finder is still Finder's)"),
                 feature(.claudeShelf, "Claude's files on it", "What Claude Code's just written or edited (orange)"),
+            ]
+            let screenshots = [
                 feature(.labelScreenshots, "Label screenshots", "Named for what's in them, read on the Mac"),
                 feature(.holdScreenshots, "Screenshots held 10 s", "A screenshot's thumbnail kept up in the corner for 10 seconds, as Oyl's own (macOS's turned off meanwhile, so the file's saved at once): drag it where it's wanted, click it to open it, point at it to keep it"),
             ]
+            return [SettingGroup(title: "The Dock", items: dock), SettingGroup(title: "The shelf", items: shelf),
+                    SettingGroup(title: "Screenshots", items: screenshots)]
         case .oyl:
-            var items = [
+            var look = [
                 SettingItem(id: "midnight", title: "Midnight Oyl", hint: "A celestial atlas, for looking at", isOn: midnight) {
                     state.theme = midnight ? .standard : .midnight
                 },
             ]
             if midnight {
-                items.append(SettingItem(id: "pinned", title: "Stay open", hint: "On display, as clicking the moon does",
+                look.append(SettingItem(id: "pinned", title: "Stay open", hint: "On display, as clicking the moon does",
                                          isOn: state.isPinned) { state.isPinned.toggle() })
             }
-            items.append(SettingItem(id: Feature.openAtLogin.rawValue, title: "Open at login", hint: "Oyl starts with the Mac",
-                                     isOn: Feature.openAtLogin.isOn) { LoginItem.set(!Feature.openAtLogin.isOn) })
             let phone = state.phone
             let paired = phone.devices.count
-            items.append(SettingItem(id: "phone", title: "Phone remote",
+            var remote = [SettingItem]()
+            remote.append(SettingItem(id: "phone", title: "Phone remote",
                                      hint: phone.isOn ? "At \(phone.address)" + (phone.overTailscale ? ", over Tailscale" : " on this Wi-Fi")
                                          + (paired > 0 ? ", for \(paired) paired" : "")
                                          : "The notch from your phone's browser, on this Wi-Fi or over Tailscale: agents, music, timers, keep-awake",
                                      isOn: phone.isOn) { phone.setOn(!phone.isOn) })
             if phone.isOn {
-                items.append(SettingItem(id: "pair", title: paired > 0 ? "Pair another phone" : "Pair a phone",
+                remote.append(SettingItem(id: "pair", title: paired > 0 ? "Pair another phone" : "Pair a phone",
                                          hint: "A code to scan with its camera, good for five minutes", action: { phone.pair() }, isButton: true))
             }
             if paired > 0 {
-                items.append(SettingItem(id: "forget", title: paired > 1 ? "Forget \(paired) phones" : "Forget the phone",
+                remote.append(SettingItem(id: "forget", title: paired > 1 ? "Forget \(paired) phones" : "Forget the phone",
                                          hint: "Each has to be paired again", action: { phone.forget() }, isButton: true))
             }
-            items += [
+            let app = [
+                SettingItem(id: Feature.openAtLogin.rawValue, title: "Open at login", hint: "Oyl starts with the Mac",
+                            isOn: Feature.openAtLogin.isOn) { LoginItem.set(!Feature.openAtLogin.isOn) },
                 SettingItem(id: "quit", title: "Quit Oyl", hint: "Till it's opened again, or the next login",
                             action: { Quitting.quit(state.awake) }, isButton: true),
                 SettingItem(id: "off", title: "Turn off Oyl", hint: "Quits, and doesn't open at login till you open it again",
                             action: { Quitting.turnOff(state.awake) }, isButton: true),
             ]
-            return items
+            return [SettingGroup(title: "The look", items: look), SettingGroup(title: "Phone remote", items: remote),
+                    SettingGroup(title: "Oyl", items: app)]
         }
     }
 
@@ -345,18 +380,18 @@ struct SettingsPage: View {
     }
 }
 
-/// The settings page's look: its sections along the top, the section's settings two to a row
-/// (scrolling past as many as fit), and the motto under them.
+/// The settings page's look: its sections along the top, the section's settings in their groups,
+/// each under its title, two to a row (scrolling past as many as fit), and the motto under them.
 struct SettingsLayout: View {
     @Binding var section: SettingsSection
-    let items: [SettingItem]
+    let groups: [SettingGroup]
     /// Shown in the settings' place (a phone's pairing card).
     var card: AnyView?
     @Environment(\.notchTheme) private var theme
     @Namespace private var chips
 
     var body: some View {
-        let rows = (items.count + 1) / 2
+        let list = Layout.settingsList(groups)
         VStack(alignment: .leading, spacing: 0) {
             sections
                 .frame(height: Layout.settingsChipsHeight)
@@ -364,14 +399,13 @@ struct SettingsLayout: View {
             Group {
                 if let card {
                     card
-                } else if rows <= Layout.settingsRowsFit {
+                } else if list <= Layout.settingsFit {
                     grid
                 } else {
                     ScrollView(.vertical, showsIndicators: false) { grid }
                 }
             }
-            .frame(height: Layout.settingsRows(card == nil ? min(rows, Layout.settingsRowsFit)
-                       : max(min(rows, Layout.settingsRowsFit), Layout.pairingRows)), alignment: .top)
+            .frame(height: Layout.settingsShown(list: list, pairing: card != nil), alignment: .top)
             .id(section.rawValue + (card == nil ? "" : " pairing"))
             .transition(NotchView.swap)
             motto
@@ -412,22 +446,66 @@ struct SettingsLayout: View {
         }
     }
 
-    /// Two to a row, the columns half the page each.
+    /// A line of the page: a group's title, or two of its settings.
+    private enum Line: Identifiable {
+        case title(String)
+        case pair([SettingItem])
+        var id: String {
+            switch self {
+            case .title(let title): return "title " + title
+            case .pair(let pair): return pair[0].id
+            }
+        }
+    }
+
+    /// Each group's title (with more than one), then its settings two to a row, the columns half
+    /// the page each.
+    private var lines: [Line] {
+        groups.flatMap { group -> [Line] in
+            let items = group.items
+            let pairs = stride(from: 0, to: items.count, by: 2).map { Line.pair(Array(items[$0..<min($0 + 2, items.count)])) }
+            return groups.count > 1 ? [.title(group.title)] + pairs : pairs
+        }
+    }
+
     private var grid: some View {
-        let pairs = stride(from: 0, to: items.count, by: 2).map { Array(items[$0..<min($0 + 2, items.count)]) }
-        return VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(pairs.enumerated()), id: \.element.first!.id) { row, pair in
-                HStack(spacing: 12) {
-                    ForEach(pair) { item in
-                        SettingRow(item: item)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(lines.enumerated()), id: \.element.id) { row, line in
+                Group {
+                    switch line {
+                    case .title(let title):
+                        heading(title)
+                    case .pair(let pair):
+                        HStack(spacing: 12) {
+                            ForEach(pair) { item in
+                                SettingRow(item: item)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            if pair.count == 1 { Color.clear.frame(maxWidth: .infinity) }
+                        }
+                        .frame(height: Layout.settingsRowHeight)
                     }
-                    if pair.count == 1 { Color.clear.frame(maxWidth: .infinity) }
                 }
-                .frame(height: Layout.settingsRowHeight)
                 .modifier(Cascade(row: row, on: theme == .midnight))
             }
         }
+    }
+
+    /// A group's title, small and quiet, a hairline running on after it; in Midnight Oyl, in its
+    /// engraved capitals, the line silver.
+    private func heading(_ title: String) -> some View {
+        let midnight = theme == .midnight
+        return HStack(spacing: 8) {
+            Text(title.uppercased())
+                .notchFont(size: 9, weight: .bold)
+                .tracking(midnight ? 1.6 : 1.1)
+                .foregroundStyle(.white.opacity(midnight ? 0.6 : 0.42))
+                .fixedSize()
+            Rectangle()
+                .fill(midnight ? Midnight.silver.opacity(0.28) : Color.white.opacity(0.1))
+                .frame(height: 0.5)
+        }
+        .frame(height: Layout.settingsHeaderHeight, alignment: .bottom)
     }
 
     /// What Oyl stands for: in Oyl's own look, quietly; in Midnight Oyl's, engraved, in its flourish.

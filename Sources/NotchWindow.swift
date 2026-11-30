@@ -36,7 +36,9 @@ enum Layout {
     static let settingsChipsHeight: CGFloat = 22
     static let settingsGap: CGFloat = 8
     static let settingsRowHeight: CGFloat = 22
-    static let settingsRowsFit = 7
+    /// As many rows as show before the rest scroll (a group's title counts as a short one).
+    static let settingsRowsFit = 16
+    static let settingsHeaderHeight: CGFloat = 20
     static let settingsMottoHeight: CGFloat = 26
     /// The rows a phone's pairing card takes on the settings page.
     static let pairingRows = 5
@@ -45,8 +47,19 @@ enum Layout {
     static let maxVisibleIdeaRows = 6
     static func ideasHeight(list: CGFloat) -> CGFloat { 6 + 28 + 10 + list + 14 }
     static func settingsRows(_ rows: Int) -> CGFloat { CGFloat(rows) * settingsRowHeight }
-    static func settingsHeight(rows: Int) -> CGFloat {
-        6 + settingsChipsHeight + settingsGap + settingsRows(min(rows, settingsRowsFit)) + settingsMottoHeight + 12
+    /// The most of a section's settings that show at once.
+    static let settingsFit = settingsRows(settingsRowsFit)
+    /// All of a section's settings: each group's title (with more than one) and its rows, two to a row.
+    static func settingsList(_ groups: [SettingGroup]) -> CGFloat {
+        groups.reduce(0) { $0 + (groups.count > 1 ? settingsHeaderHeight : 0) + settingsRows(($1.items.count + 1) / 2) }
+    }
+    /// What shows of them: as much as fits, or with a phone's pairing card in their place, room for it.
+    static func settingsShown(list: CGFloat, pairing: Bool) -> CGFloat {
+        let shown = min(list, settingsFit)
+        return pairing ? max(shown, settingsRows(pairingRows)) : shown
+    }
+    static func settingsHeight(shown: CGFloat) -> CGFloat {
+        6 + settingsChipsHeight + settingsGap + shown + settingsMottoHeight + 12
     }
     /// The Oyls tab's settings: the Oyls' row, then the look's.
     static func oylSettingsHeight(rows: Int) -> CGFloat { 22 * CGFloat(rows) }
@@ -496,9 +509,9 @@ final class NotchState: ObservableObject {
         case .pc: return Layout.pcPageHeight
         case .mirror: return Layout.mirrorHeight
         case .settings:
-            let rows = (SettingsPage.items(settingsSection, state: self).count + 1) / 2
+            let list = Layout.settingsList(SettingsPage.groups(settingsSection, state: self))
             // Pairing a phone, its card in their place, big enough for its code to be scanned.
-            return Layout.settingsHeight(rows: SettingsPage.showsPairing(self) ? max(rows, Layout.pairingRows) : rows)
+            return Layout.settingsHeight(shown: Layout.settingsShown(list: list, pairing: SettingsPage.showsPairing(self)))
         }
     }
 
@@ -564,7 +577,7 @@ final class NotchState: ObservableObject {
                           Layout.activityHeight, Layout.usageHeight, Layout.githubPageHeight, Layout.pcPageHeight,
                           Layout.timersHeight(list: max(timerListHeight, Layout.timerRows(Layout.maxVisibleTimers))),
                           Layout.oylsHeight(rows: Layout.maxVisibleOyls) + Layout.oylSettingsHeight(rows: 3) + Layout.chatsFooterHeight,
-                          Layout.settingsHeight(rows: Layout.settingsRowsFit),
+                          Layout.settingsHeight(shown: Layout.settingsFit),
                           Layout.ideasHeight(list: CGFloat(Layout.maxVisibleIdeaRows) * Layout.ideaRowHeight))
         let size = CGSize(width: expandedWidth + 2 * (Self.topRadius(.expanded) + Layout.shadowPadding),
                           height: metrics.size.height + Layout.fullscreenStripHeight + tallest + Layout.shadowPadding)
@@ -1345,6 +1358,24 @@ final class NotchController {
         if state.inFullscreen != fullscreen { state.inFullscreen = fullscreen }
     }
 
+    /// In a fullscreen app, the pointer kept off the screen's very top row over the closed notch:
+    /// there macOS slides the menu bar down (a white band, over the notch) as you reach for it.
+    /// Nudged three points down it's still in the notch's top half, which opens it; beside the
+    /// notch, where the bar's menus are, it comes down as ever. Looked into only at the top row.
+    /// shortcut: if macOS brings the bar down on the very first touch of the top, a nudge after
+    /// it is too late; then only the "Never" menu-bar setting in System Settings helps.
+    private func keepOffTheTop(_ location: NSPoint) {
+        guard Feature.notchTopGuard.isOn, let screen, location.y >= screen.frame.maxY - 1,
+              NSEvent.pressedMouseButtons == 0 else { return }
+        let closed = state.size(for: state.closedMode).width + 2 * NotchState.topRadius(state.closedMode)
+        guard abs(location.x - state.metrics.centerX) < closed / 2, FullscreenSpace.isShowing(on: screen),
+              let primary = NSScreen.screens.first else { return }
+        // (The warp's points are from the top left of the main screen.)
+        CGWarpMouseCursorPosition(CGPoint(x: location.x, y: primary.frame.maxY - (screen.frame.maxY - 3)))
+        // Without this, macOS holds the pointer still a moment after a warp.
+        CGAssociateMouseAndMouseCursorPosition(1)
+    }
+
     /// The panel takes the pointer while it's over the notch, except, in a fullscreen app, along
     /// the top band. There the menu bar slides down when the pointer reaches the top, and follows
     /// the pointer to know when to slide back up; if the notch caught it, the bar never saw it
@@ -1373,6 +1404,7 @@ final class NotchController {
         guard !state.isOff, !state.isResting, !state.isViewingDesktops else { return }
         let rect = hoverRect()
         let location = NSEvent.mouseLocation
+        keepOffTheTop(location)
         walkers.pointerMoved(to: location)
         var inside = rect.contains(location) && (!state.isBlooming || isOverBand(location))
         // Coming in, the pointer has to reach the top half of the closed notch, so passing just
