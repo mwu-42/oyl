@@ -158,6 +158,15 @@ enum TabsTest {
             .padding(12)
             .background(look == .midnight ? Midnight.ink : Color.black)
             .environment(\.notchTheme, look)
+            let starts = MorningRow()
+                .padding(.horizontal, 24).padding(.vertical, 8)
+                .frame(width: Layout.expandedWidth, alignment: .leading)
+                .background(look == .midnight ? Midnight.ink : Color.black)
+                .environment(\.notchTheme, look)
+            if let image = ImageRenderer(content: starts).cgImage {
+                try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+                    .write(to: URL(fileURLWithPath: folder).appendingPathComponent("starts-\(name).png"))
+            }
             let renderer = ImageRenderer(content: view.transaction { $0.animation = nil; $0.disablesAnimations = true })
             renderer.scale = 2
             guard let image = renderer.cgImage else { check(false, "tabs \(name): no picture"); continue }

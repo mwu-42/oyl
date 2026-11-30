@@ -639,6 +639,7 @@ struct ClaudeUsageRows: View {
                 ForEach(Array(limit.accounts.enumerated()), id: \.element.id) { index, account in
                     ClaudeWindowRow(reading: limit.readings[account.id], account: several ? account : nil, mark: index)
                 }
+                MorningRow()
             }
         }
         .onAppear { limit.nudge() }
@@ -652,6 +653,80 @@ struct ClaudeUsageRows: View {
         case ..<999.5: return String(format: "$%.0f", amount)
         default: return String(format: "$%.1fk", amount / 1000)
         }
+    }
+}
+
+/// Under the 5-hour windows: when each account's is started early each morning (see
+/// `MorningStart`), ☀ to turn it on or off, ‹ › to move it a quarter hour, each in its account's
+/// color; with two, ⇄ keeps them two and a half hours apart, as in the settings.
+struct MorningRow: View {
+    @ObservedObject private var school = MorningStart.shared
+    @ObservedObject private var other = MorningStart.personal ?? MorningStart.shared
+    @ObservedObject private var features = Features.shared
+    @Environment(\.notchTheme) private var theme
+
+    var body: some View {
+        let starts = MorningStart.all
+        HStack(spacing: 8) {
+            Text("Starts")
+                .notchFont(size: 11, weight: .medium)
+                .foregroundStyle(.white.opacity(0.55))
+                .frame(width: 54, alignment: .leading)
+            ForEach(Array(starts.enumerated()), id: \.element.account.id) { index, start in
+                control(start, mark: index)
+            }
+            if starts.count > 1 {
+                Button {
+                    school.objectWillChange.send()
+                    if MorningStart.inStep { MorningStart.inStep = false } else { MorningStart.keepApart() }
+                } label: {
+                    Image(systemName: "arrow.left.arrow.right")
+                        .notchSymbol(size: 9, weight: .semibold)
+                        .foregroundStyle(.white.opacity(MorningStart.inStep ? 0.85 : 0.3))
+                        .frame(width: 18, height: 16)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(MorningStart.inStep ? "Kept 2½ hours apart: moving one moves the other (click to move them on their own)"
+                      : "Moved on their own (click to keep them 2½ hours apart)")
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(height: 16)
+    }
+
+    private func control(_ start: MorningStart, mark: Int) -> some View {
+        let on = features.isOn(start.morningFeature)
+        let color = ClaudeWindowRow.color(mark, theme: theme)
+        return HStack(spacing: 3) {
+            Button { Features.shared.toggle(start.morningFeature) } label: {
+                Image(systemName: on ? "sun.max.fill" : "sun.max")
+                    .notchSymbol(size: 10, weight: .semibold)
+                    .foregroundStyle(on ? color : .white.opacity(0.35))
+                    .frame(width: 16, height: 16)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help((on ? "Started early each morning at \(start.time)" : "Not started early") + " (\(start.account.name)); click to turn it \(on ? "off" : "on")")
+            step("chevron.left") { start.move(by: -1) }
+            Text(start.time)
+                .notchFont(size: 11, weight: .medium, digits: true)
+                .foregroundStyle(.white.opacity(on ? 0.85 : 0.4))
+                .lineLimit(1)
+                .fixedSize()
+            step("chevron.right") { start.move(by: 1) }
+        }
+    }
+
+    private func step(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .notchSymbol(size: 8, weight: .bold)
+                .foregroundStyle(.white.opacity(0.45))
+                .frame(width: 12, height: 16)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
