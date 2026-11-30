@@ -8,7 +8,7 @@ import SwiftUI
 /// file's saved at once; and Oyl shows its own in the same corner, from the screenshot folder as
 /// each new screenshot lands there. Drag it where it's wanted (into a chat, a terminal for Claude
 /// Code, a folder), click it to open it, close it with its ×; pointed at, it's held till the pointer
-/// goes. In Oyl's look a picture edged in white with a bar under it running down; in Midnight Oyl's,
+/// goes, and its pin (top right) keeps it till it's dragged somewhere or closed. In Oyl's look a picture edged in white with a bar under it running down; in Midnight Oyl's,
 /// one with no edge, glowing faintly, a hairline under it running down to a star; each comes in from
 /// the right, and goes the same way. On the Dock's settings, off to begin with.
 @MainActor
@@ -160,6 +160,7 @@ final class ScreenshotHold {
         model.image = image
         model.left = 1
         model.hovered = false
+        model.kept = false
         model.shown = false
         panel.orderFrontRegardless()
         EverySpace.rejoin(panel)
@@ -172,8 +173,8 @@ final class ScreenshotHold {
         let timer = Timer(timeInterval: step, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                // Held while it's pointed at, or being dragged.
-                guard !self.model.hovered, !self.model.dragging else { return }
+                // Held while it's pointed at, being dragged, or pinned.
+                guard !self.model.hovered, !self.model.dragging, !self.model.kept else { return }
                 self.model.left -= step / Self.held
                 if self.model.left <= 0 { self.dismiss() }
             }
@@ -235,6 +236,8 @@ final class HeldShotModel: ObservableObject {
     @Published var left: Double = 1
     @Published var hovered = false
     @Published var dragging = false
+    /// Pinned: its time stopped, kept till it's dragged somewhere (or closed).
+    @Published var kept = false
     @Published var shown = false
     @Published var theme = NotchTheme.standard
     var open: () -> Void = {}
@@ -297,6 +300,26 @@ struct HeldShotView: View {
                     .transition(.opacity)
                 }
             }
+            // Its pin: pointed at, or while it's pinned (to see so, and to let it go again).
+            .overlay(alignment: .topTrailing) {
+                if model.hovered || model.kept {
+                    Button { model.kept.toggle() } label: {
+                        Image(systemName: model.kept ? "pin.fill" : "pin")
+                            .font(.system(size: 8, weight: .bold))
+                            .rotationEffect(.degrees(45))
+                            .foregroundStyle(model.kept ? (midnight ? Midnight.ink : .black) : (midnight ? Midnight.silver : .white))
+                            .frame(width: 17, height: 17)
+                            .background(Circle().fill(model.kept ? (midnight ? Midnight.starlight : .white)
+                                                      : (midnight ? Midnight.ink : .black).opacity(0.75)))
+                            .overlay(Circle().strokeBorder(midnight ? Midnight.silver.opacity(0.7) : .white.opacity(0.85), lineWidth: model.kept ? 0 : 1))
+                            .shadow(color: midnight && model.kept ? Midnight.moonlight.opacity(0.7) : .black.opacity(0.35), radius: midnight && model.kept ? 4 : 2)
+                    }
+                    .buttonStyle(.plain)
+                    .help(model.kept ? "Let its time run again" : "Keep it here till you drag it somewhere")
+                    .offset(x: 6, y: -6)
+                    .transition(.opacity)
+                }
+            }
             timeLeft(midnight: midnight, width: fitted.width)
         }
         .padding(.top, 12)
@@ -306,6 +329,7 @@ struct HeldShotView: View {
         .offset(x: model.shown ? 0 : 60)
         .blur(radius: midnight && !model.shown ? 6 : 0)
         .animation(.easeOut(duration: 0.15), value: model.hovered)
+        .animation(.easeOut(duration: 0.15), value: model.kept)
         .environment(\.notchTheme, model.theme)
     }
 
