@@ -65,6 +65,8 @@ final class AwakeManager: ObservableObject {
     @Published private(set) var installingLowPower = false
     /// The lid's down and no other screen's on: nothing on screen can be seen.
     @Published private(set) var isShut = false
+    /// The speakers to be muted again, after a sound let through (see `letSoundThrough`).
+    private var remute: DispatchWorkItem?
     /// The last time it stopped by itself (the battery, the heat), till it's started again.
     @Published private(set) var stopped: Stopped?
 
@@ -427,6 +429,26 @@ final class AwakeManager: ObservableObject {
         if defaults.object(forKey: "awake.keyboardFrom") == nil, !KeyboardLight.isHeldDown, let level = KeyboardLight.brightness {
             sample.keyboard = level
         }
+    }
+
+    /// The speakers let through for a moment, for a sound you'd want even with the lid shut (a
+    /// Claude done, or waiting for you), if they're muted for the lid; muted again after, if
+    /// they still should be. Another sound meanwhile keeps them through for longer.
+    func letSoundThrough(for seconds: TimeInterval = 4) {
+        guard isActive, isShut, defaults.bool(forKey: "awake.mutedSpeakers"), Speakers.isMuted == true || remute != nil else { return }
+        if remute == nil, !Speakers.setMuted(false) { return }
+        remute?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.remute = nil
+                if self.isActive, self.isShut, self.muteWhenShut, self.defaults.bool(forKey: "awake.mutedSpeakers") {
+                    _ = Speakers.setMuted(true)
+                }
+            }
+        }
+        remute = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
     /// The speakers muted while it's on with the lid shut (if they're to be), and back as they

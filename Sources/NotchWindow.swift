@@ -714,6 +714,10 @@ final class NotchController {
         walkers.setShown(state.oylsVisible)
         walkers.dimsBar = state.dimsMenuBar
         walkers.showsCountdowns = state.showsCountdowns
+        // With the lid shut and the Mac kept awake, nothing's seen: every one sounds, the speakers
+        // let through for it.
+        chimes.isShut = { [weak self] in self?.state.awake.isActive == true && self?.state.awake.isShut == true }
+        chimes.aboutToSound = { [weak self] in self?.state.awake.letSoundThrough() }
         // A sound as a Claude finishes, or starts waiting for you (with it turned on).
         agents.$sessions
             .sink { [weak self] sessions in

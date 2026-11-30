@@ -18,6 +18,11 @@ final class AgentChimes {
 
     private var last: [String: AgentActivity] = [:]
     private var lastChime = Date.distantPast
+    /// The lid's shut and the Mac's kept awake (see `AwakeManager`): nothing's to be seen, so
+    /// none's left out as looked at already. Set by the controller.
+    var isShut: () -> Bool = { false }
+    /// Just before a sound: the speakers let through, if they're muted for the lid. Set by the controller.
+    var aboutToSound: () -> Void = {}
     /// The Claudes that last finished (or began waiting for you) out of sight, as a sound would say
     /// (sounds on or not), the latest last, each once: the latest still running is what holding
     /// Option brings up (see `latest(among:)`).
@@ -106,8 +111,10 @@ final class AgentChimes {
         let heard = claudes.compactMap { session in Self.chime(from: before[session.id], to: session.activity).map { ($0, session) } }
         guard !heard.isEmpty else { return }
         // Waiting for you says more than done.
-        // None for one you're looking at already (its app in front, and in an editor, its window).
-        let unseen = heard.filter { !Self.isInFront($0.1) }
+        // None for one you're looking at already (its app in front, and in an editor, its window),
+        // unless the lid's shut, when nothing's being looked at.
+        let shut = isShut()
+        let unseen = shut ? heard : heard.filter { !Self.isInFront($0.1) }
         guard let (kind, session) = unseen.first(where: { $0.0 == .waiting }) ?? unseen.first else { return }
         recent.removeAll { $0.id == session.id }
         recent.append(session)
@@ -120,6 +127,7 @@ final class AgentChimes {
         let source = Self.source(of: session), midnight = theme == .midnight
         let pid = (session.pid > 0 ? AgentWindow.hostApp(of: session.pid) : nil)?.processIdentifier
         let deskSounds = ChimeSettings.shared.hasDeskSounds
+        aboutToSound()
         if !deskSounds { ChimeSettings.shared.voice(for: source).play(kind, midnight: midnight) }
         DispatchQueue.global(qos: .userInitiated).async {
             let number = pid.flatMap { SessionDesk.space(of: session, app: $0) }
