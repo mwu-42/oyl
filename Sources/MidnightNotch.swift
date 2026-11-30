@@ -110,8 +110,8 @@ struct MidnightBloom: View {
         let reach = opening.reach
         let layout = BloomLayout(state: state, size: size, reach: reach)
         let open = opening.bloom * (1 - wilt)
-        // The page goes first, as it came last: gone before the band's folded back past it.
-        let shown = opening.reveal * (1 - Wilting.smooth(wilt / 0.5))
+        // The page stays as the band folds back over it: it shrinks away with it, unfaded.
+        let shown = opening.reveal
         let notch = state.metrics.size
 
         ZStack(alignment: .topLeading) {
@@ -259,7 +259,8 @@ struct Wilting: ViewModifier, Animatable {
     func body(content: Content) -> some View {
         content
             .environment(\.midnightWilt, amount)
-            .opacity(1 - Self.smooth((amount - 0.85) / 0.15))
+            // Only the last sliver, back in the notch by then.
+            .opacity(1 - Self.smooth((amount - 0.95) / 0.05))
     }
 
     /// Smoothstep, 0 to 1 over 0...1.

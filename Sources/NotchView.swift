@@ -19,6 +19,11 @@ struct NotchView: View {
     /// A timer that's done pops the notch out on its own, with a bounce, so it's noticed.
     static let announce = Animation.spring(response: 0.5, dampingFraction: 0.6)
     static let swap = AnyTransition(.blurReplace).animation(.interactiveSpring(dampingFraction: 1.2))
+    /// The open notch, closing: shrunk into the notch with it, toward the top, never faded. At
+    /// `scale` its width goes as the notch's does (the same spring), so it fills it all the way in.
+    static func shrink(to scale: CGFloat) -> AnyTransition {
+        .asymmetric(insertion: swap, removal: AnyTransition.scale(scale: scale, anchor: .top).animation(close))
+    }
 
     var body: some View {
         // In Midnight Oyl, open is the bloom, over the notch, which stays as it is closed. (With
@@ -86,7 +91,7 @@ struct NotchView: View {
             case .expanded:
                 ExpandedNotch(state: state, nowPlaying: nowPlaying, timers: timers, awake: awake, agents: agents,
                               bedtime: bedtime, gestures: gestures, stats: stats)
-                    .transition(Self.swap)
+                    .transition(Self.shrink(to: state.metrics.size.width / max(size.width + 2 * topRadius, 1)))
             case .compact:
                 CompactNotch(layout: state.compact, size: size, notchWidth: state.metrics.size.width, timers: timers)
                     .transition(Self.swap)
@@ -105,7 +110,8 @@ struct NotchView: View {
                 .fill(Color.black)
                 .shadow(color: .black.opacity(lifted ? 0.5 : 0), radius: lifted ? (mode == .expanded ? 14 : 6) : 0, y: lifted ? 4 : 0)
         }
-        .opacity(mode == .idle && !state.isPopped ? 0 : 1)
+        // Gone at rest, but only once it's back to the notch's size: it shrinks away, not fades.
+        .modifier(Shutting(amount: mode == .idle && !state.isPopped ? 1 : 0))
         // Innermost wins when several change at once: opening/closing beats the pop.
         .animation(mode == .expanded ? (state.isAnnouncing ? Self.announce : Self.open) : Self.close, value: mode)
         .animation(Self.pop, value: state.isPopped)
@@ -113,6 +119,21 @@ struct NotchView: View {
     }
 }
 
+
+/// The closed notch's going, as it shrinks back to the hardware notch's size: solid until the
+/// last tenth of the way (the size of the notch by then, black on black), and gone at the end.
+struct Shutting: ViewModifier, Animatable {
+    var amount: Double
+
+    var animatableData: Double {
+        get { amount }
+        set { amount = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.opacity(1 - Wilting.smooth((amount - 0.9) / 0.1))
+    }
+}
 
 /// Flat top with flared corners that blend into the menu bar, rounded bottom corners.
 struct NotchShape: Shape {
