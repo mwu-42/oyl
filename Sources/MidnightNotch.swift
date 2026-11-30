@@ -110,8 +110,10 @@ struct MidnightBloom: View {
         let reach = opening.reach
         let layout = BloomLayout(state: state, size: size, reach: reach)
         let open = opening.bloom * (1 - wilt)
-        // The page stays as the band folds back over it: it shrinks away with it, unfaded.
+        // The page stays as the band folds back over it, unfaded: blurred at once (in the first
+        // quarter of the wilt), and cut away by the petals.
         let shown = opening.reveal
+        let blurred = max(1 - shown, Wilting.smooth(wilt / 0.25))
         let notch = state.metrics.size
 
         ZStack(alignment: .topLeading) {
@@ -143,7 +145,7 @@ struct MidnightBloom: View {
                     .tint(Midnight.silver)
                     .frame(width: layout.page.width, height: layout.page.height, alignment: .top)
                     .opacity(shown)
-                    .blur(radius: 10 * (1 - shown))
+                    .blur(radius: 10 * blurred)
                     .offset(y: -8 * (1 - shown))
                     .position(x: layout.page.midX, y: layout.page.midY)
 

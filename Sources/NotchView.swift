@@ -19,11 +19,11 @@ struct NotchView: View {
     /// A timer that's done pops the notch out on its own, with a bounce, so it's noticed.
     static let announce = Animation.spring(response: 0.5, dampingFraction: 0.6)
     static let swap = AnyTransition(.blurReplace).animation(.interactiveSpring(dampingFraction: 1.2))
-    /// The open page, closing: opening in reverse. It stays as it is, at its own size, as the
-    /// shape shrinks over it (kept till the close is done, unfaded, by `Shutting`).
+    /// The open page, closing: opening in reverse. It blurs away at once (in the first third of
+    /// the close, a tenth of a second) and, at its own size and unfaded, the shape shrinks over it.
     static let closing = AnyTransition.asymmetric(
         insertion: swap,
-        removal: .modifier(active: Shutting(amount: 1), identity: Shutting(amount: 0)).animation(close))
+        removal: .modifier(active: Shutting(amount: 1, blur: 12), identity: Shutting(amount: 0, blur: 12)).animation(close))
 
     var body: some View {
         // In Midnight Oyl, open is the bloom, over the notch, which stays as it is closed. (With
@@ -122,8 +122,10 @@ struct NotchView: View {
 
 /// The closed notch's going, as it shrinks back to the hardware notch's size: solid until the
 /// last 3% of the way (a few points from the notch's size by then, black on black), and gone at the end.
+/// With `blur`, the open page's: blurred that much by the first third of the way.
 struct Shutting: ViewModifier, Animatable {
     var amount: Double
+    var blur: CGFloat = 0
 
     var animatableData: Double {
         get { amount }
@@ -131,7 +133,9 @@ struct Shutting: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        content.opacity(1 - Wilting.smooth((amount - 0.97) / 0.03))
+        content
+            .blur(radius: blur * Wilting.smooth(amount / 0.33))
+            .opacity(1 - Wilting.smooth((amount - 0.97) / 0.03))
     }
 }
 
