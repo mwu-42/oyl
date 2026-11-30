@@ -208,12 +208,24 @@ struct ActivityPage: View {
     private var tint: Color { theme.tint(ActivityPage.tint) }
 
     var body: some View {
-        system
-            .padding(.horizontal, 24)
-            .padding(.top, 6)
-            .padding(.bottom, 16)
-            .onAppear { stats.start() }
-            .onDisappear { stats.stop() }
+        VStack(alignment: .leading, spacing: 8) {
+            system
+            // The PC under it, with other computers on (see `PCSection`).
+            if PCSection.isShown { PCSection() }
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 6)
+        .padding(.bottom, 16)
+        .onAppear {
+            stats.start()
+            RemoteUsage.shared.isWatched = true
+            TailnetPC.shared.watch(true)
+        }
+        .onDisappear {
+            stats.stop()
+            RemoteUsage.shared.isWatched = false
+            TailnetPC.shared.watch(false)
+        }
     }
 
     var system: some View {
@@ -312,6 +324,144 @@ struct ActivityPage: View {
         case ..<99_950_000: return String(format: "%.1fM", value / 1e6)
         default: return String(format: "%.0fM", value / 1e6)
         }
+    }
+}
+
+/// The PC, under the Mac on the Computer page (with other computers on, see `RemoteUsage`): whether
+/// it's up, as Tailscale has it (see `TailnetPC`), and how long since it last sent; a way to open
+/// it in RustDesk; then, as it last sent them, its processor (graphed, as the Mac's is), memory,
+/// graphics (an NVIDIA card's use, temperature and memory) and battery, where it has them. All of
+/// it dimmed once it's two minutes old. In the page's pink, as the Mac's are.
+struct PCSection: View {
+    @ObservedObject private var remote = RemoteUsage.shared
+    @ObservedObject private var pc = TailnetPC.shared
+    /// Shown in place of what's heard, and when it is (for pictures of it).
+    var given: (latest: RemoteUsage.Latest?, peer: TailnetPC.Peer?, now: Date)? = nil
+    @Environment(\.notchTheme) private var theme
+    private var tint: Color { theme.tint(ActivityPage.tint) }
+
+    /// Whether it's on the page: with other computers on, once the PC's been heard of.
+    @MainActor static var isShown: Bool {
+        Feature.remoteUsage.isOn && (TailnetPC.shared.peer != nil || !RemoteUsage.shared.latest.isEmpty)
+    }
+
+    /// How tall it is, with `rows` rows of stats (and the gap over it).
+    nonisolated static func height(rows: Int) -> CGFloat { 8 + 16 + CGFloat(rows) * 24 }
+
+    /// Older than this, what's shown is dimmed.
+    nonisolated static let stale: TimeInterval = 120
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 5)) { context in
+            let now = given?.now ?? context.date
+            let latest = given.map { $0.latest } ?? (remote.latest["PC"] ?? remote.latest.values.first)
+            let old = latest.map { now.timeIntervalSince($0.at) > Self.stale } ?? true
+            VStack(alignment: .leading, spacing: 8) {
+                header(latest, now: now)
+                if let latest {
+                    Group { rows(latest.stats, history: latest.cpu) }
+                        .opacity(old ? 0.45 : 1)
+                }
+            }
+        }
+    }
+
+    private func header(_ latest: RemoteUsage.Latest?, now: Date) -> some View {
+        let peer = given.map { $0.peer } ?? pc.peer
+        let online = peer?.online == true
+        let heard = latest.map { Self.ago(now.timeIntervalSince($0.at)) }
+        return HStack(spacing: 8) {
+            Text("PC")
+                .notchFont(size: 11, weight: .medium)
+                .foregroundStyle(tint.opacity(0.75))
+                .frame(width: 54, alignment: .leading)
+            Circle()
+                .fill(online ? theme.tint(Color(red: 0.4, green: 0.85, blue: 0.5), urgent: true) : Color.white.opacity(0.3))
+                .frame(width: 5, height: 5)
+            Text(TailnetPC.said(peer, now: now) + (heard.map { " · sent " + $0 } ?? ""))
+                .notchFont(size: 10.5, weight: .medium)
+                .foregroundStyle(.white.opacity(0.55))
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            if peer != nil, pc.hasRemote {
+                Button { pc.openRemote() } label: {
+                    if theme == .midnight {
+                        Text("open")
+                            .font(Midnight.italic(12))
+                            .foregroundStyle(Midnight.silver.opacity(0.7))
+                    } else {
+                        Label("Open", systemImage: "arrow.up.forward.app")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.75))
+                    }
+                }
+                .buttonStyle(.plain)
+                .help("Open the PC in RustDesk")
+            }
+        }
+        .frame(height: 16)
+    }
+
+    @ViewBuilder private func rows(_ stats: RemoteUsage.Stats, history: [Double]) -> some View {
+        metric("CPU") {
+            Sparkline(values: history).frame(width: 92, height: 16)
+            value(stats.cpu.map { "\($0)%" } ?? "–")
+        }
+        metric("Memory") {
+            let fraction = stats.memUsed.flatMap { used in stats.memTotal.map { Double(used) / Double(max($0, 1)) } } ?? 0
+            Meter(fraction: fraction).frame(width: 92, height: 5)
+            value(stats.memUsed.flatMap { used in stats.memTotal.map { String(format: "%.1f / %.0f GB", Double(used) / 1_073_741_824, Double($0) / 1_073_741_824) } } ?? "–")
+        }
+        if let gpu = stats.gpu {
+            metric("GPU") {
+                Meter(fraction: Double(gpu.util ?? 0) / 100).frame(width: 92, height: 5)
+                value(Self.gpuSaid(gpu))
+            }
+            .help(gpu.name ?? "The graphics card")
+        }
+        if let battery = stats.battery {
+            metric("Battery") {
+                Meter(fraction: Double(battery) / 100).frame(width: 92, height: 5)
+                value("\(battery)%" + (stats.charging == true ? " · charging" : ""))
+            }
+        }
+    }
+
+    /// "12% · 113°F · 1.2 / 12 GB".
+    nonisolated static func gpuSaid(_ gpu: RemoteUsage.Stats.GPU) -> String {
+        var parts: [String] = []
+        if let util = gpu.util { parts.append("\(util)%") }
+        if let temp = gpu.temp { parts.append(Thermals.said(temp)) }
+        if let used = gpu.memUsedMB, let total = gpu.memTotalMB { parts.append(String(format: "%.1f / %.0f GB", Double(used) / 1024, Double(total) / 1024)) }
+        return parts.isEmpty ? "–" : parts.joined(separator: " · ")
+    }
+
+    /// "just now", "40 s ago", "3 min ago", "2 h ago".
+    nonisolated static func ago(_ seconds: TimeInterval) -> String {
+        switch seconds {
+        case ..<10: return "just now"
+        case ..<60: return "\(Int(seconds)) s ago"
+        case ..<7200: return "\(Int(seconds / 60)) min ago"
+        default: return "\(Int(seconds / 3600)) h ago"
+        }
+    }
+
+    private func metric<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 8) {
+            Text(label)
+                .notchFont(size: 11, weight: .medium)
+                .foregroundStyle(tint.opacity(0.75))
+                .frame(width: 54, alignment: .leading)
+            content()
+        }
+        .frame(height: 16)
+    }
+
+    private func value(_ text: String) -> some View {
+        Text(text)
+            .notchFont(size: 11, weight: .medium, digits: true)
+            .foregroundStyle(.white.opacity(0.85))
+            .lineLimit(1)
     }
 }
 

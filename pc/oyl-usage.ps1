@@ -1,6 +1,8 @@
 # Oyl usage, for Windows: reads Claude Code's chats on this PC and sends Oyl, on your Mac, just the
 # numbers of each reply in the last 30 days (when, which model, how many tokens of each kind; never
-# a word of what was said, nor a folder's name), over your tailnet, every 5 minutes, hidden.
+# a word of what was said, nor a folder's name), over your tailnet, every 5 minutes, hidden; and
+# this PC's stats (processor, memory, battery, and an NVIDIA card's use, temperature and memory)
+# every 30 seconds, every 5 while the Mac's Computer page is up.
 #
 #   Set up:    powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\Downloads\oyl-usage.ps1" -Install
 #   Take out:  powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Oyl\oyl-usage.ps1" -Uninstall
@@ -58,7 +60,8 @@ function Install-OylUsage {
     # A hidden launcher, so no window flashes up every few minutes.
     $launcher = Join-Path $Here 'oyl-usage.vbs'
     $command = 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $target + '"'
-    Set-Content -Path $launcher -Encoding ASCII -Value ('CreateObject("WScript.Shell").Run "' + $command.Replace('"', '""') + '", 0, False')
+    # (It waits for the script, so the task's still running while it is, and isn't started twice.)
+    Set-Content -Path $launcher -Encoding ASCII -Value ('CreateObject("WScript.Shell").Run "' + $command.Replace('"', '""') + '", 0, True')
     try {
         $action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument ('"' + $launcher + '"')
         $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5)
@@ -239,4 +242,101 @@ function Send-Usage {
     }
 }
 
-if ($Uninstall) { Uninstall-OylUsage } elseif ($Install) { Install-OylUsage } else { Send-Usage }
+function Get-Json([string]$Text) { return '"' + $Text.Replace('\', '\\').Replace('"', '\"') + '"' }
+
+# This PC's stats, as JSON: nothing that needs an administrator, and nothing named in Windows'
+# own language (its performance counters are).
+function Get-Stats {
+    $json = New-Object Text.StringBuilder
+    [void]$json.Append('{"device":"' + $Device + '"')
+    try {
+        $load = (Get-CimInstance -ClassName Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
+        if ($null -ne $load) { [void]$json.Append(',"cpu":' + [int][Math]::Round($load)) }
+    } catch {}
+    try {
+        $os = Get-CimInstance -ClassName Win32_OperatingSystem
+        $total = [int64]$os.TotalVisibleMemorySize * 1024
+        $free = [int64]$os.FreePhysicalMemory * 1024
+        if ($total -gt 0) { [void]$json.Append(',"memUsed":' + ($total - $free) + ',"memTotal":' + $total) }
+    } catch {}
+    try {
+        $battery = Get-CimInstance -ClassName Win32_Battery | Select-Object -First 1
+        if ($null -ne $battery -and $null -ne $battery.EstimatedChargeRemaining) {
+            # 1 is on its battery; anything else, on power.
+            $charging = 'true'
+            if ($battery.BatteryStatus -eq 1) { $charging = 'false' }
+            [void]$json.Append(',"battery":' + [int]$battery.EstimatedChargeRemaining + ',"charging":' + $charging)
+        }
+    } catch {}
+    $smi = Join-Path $env:SystemRoot 'System32\nvidia-smi.exe'
+    if (-not (Test-Path $smi)) { $smi = Join-Path $env:ProgramFiles 'NVIDIA Corporation\NVSMI\nvidia-smi.exe' }
+    if (Test-Path $smi) {
+        try {
+            $line = & $smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits 2>$null |
+                Select-Object -First 1
+            if ($line) {
+                $parts = @($line.Split(',') | ForEach-Object { $_.Trim() })
+                $gpu = New-Object Collections.Generic.List[string]
+                $gpu.Add('"name":' + (Get-Json $parts[0]))
+                $fields = @('util', 'memUsedMB', 'memTotalMB', 'temp')
+                for ($i = 0; $i -lt 4; $i++) {
+                    $number = 0.0
+                    if ($parts.Count -gt $i + 1 -and [double]::TryParse($parts[$i + 1], [Globalization.NumberStyles]::Float,
+                            [Globalization.CultureInfo]::InvariantCulture, [ref]$number)) {
+                        if ($fields[$i] -eq 'temp') { $gpu.Add('"temp":' + $number.ToString([Globalization.CultureInfo]::InvariantCulture)) }
+                        else { $gpu.Add('"' + $fields[$i] + '":' + [int][Math]::Round($number)) }
+                    }
+                }
+                [void]$json.Append(',"gpu":{' + ($gpu -join ',') + '}')
+            }
+        } catch {}
+    }
+    [void]$json.Append('}')
+    return $json.ToString()
+}
+
+# The stats sent: whether the Mac's Computer page is up (it says "watching"), for how soon again.
+function Send-Stats {
+    $json = Get-Stats
+    if ($DryRun) {
+        [IO.File]::WriteAllText((Join-Path $Here 'stats.json'), $json)
+        return $false
+    }
+    try {
+        $uri = 'http://' + $OylAddress + ':' + $OylPort + '/stats'
+        $answer = Invoke-WebRequest -UseBasicParsing -Method Post -Uri $uri -Headers @{ 'X-Oyl-Code' = $OylCode } `
+            -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 10
+        return ([string]$answer.Content).Trim() -eq 'watching'
+    } catch {
+        return $false
+    }
+}
+
+if ($Uninstall) {
+    Uninstall-OylUsage
+} elseif ($Install) {
+    Install-OylUsage
+} else {
+    # One at a time: another already at it, and this one's done.
+    $lock = New-Object Threading.Mutex($false, 'Local\OylUsage')
+    if (-not $lock.WaitOne(0)) { exit }
+    try {
+        Send-Usage
+        if ($DryRun) {
+            [void](Send-Stats)
+            Write-Host ('Stats written to ' + (Join-Path $Here 'stats.json'))
+        } else {
+            # Till the next run takes over, 5 minutes on.
+            $until = (Get-Date).AddSeconds(270)
+            while ((Get-Date) -lt $until) {
+                $watching = Send-Stats
+                $wait = 30
+                if ($watching) { $wait = 5 }
+                Start-Sleep -Seconds $wait
+            }
+        }
+    } finally {
+        $lock.ReleaseMutex()
+        $lock.Dispose()
+    }
+}

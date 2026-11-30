@@ -243,10 +243,21 @@ enum PhoneNetwork {
     /// The Mac's name on its tailnet ("name.tailnet.ts.net"), as Tailscale tells it; nil if it
     /// isn't installed or running. Asks its command line, so it's slow: off the main thread.
     static func askTailscale() -> String? {
+        tailscaleStatus().flatMap(tailnetName(fromStatus:))
+    }
+
+    /// Tailscale's command line: its app's own, or Homebrew's.
+    static var tailscaleTool: URL? {
         let tools = ["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale"]
-        guard let tool = tools.first(where: FileManager.default.isExecutableFile(atPath:)) else { return nil }
+        return tools.first(where: FileManager.default.isExecutableFile(atPath:)).map { URL(fileURLWithPath: $0) }
+    }
+
+    /// `tailscale status --json`, if it's installed and answers within a few seconds. Slow: off the
+    /// main thread.
+    static func tailscaleStatus() -> Data? {
+        guard let tool = tailscaleTool else { return nil }
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: tool)
+        process.executableURL = tool
         process.arguments = ["status", "--json"]
         let output = Pipe()
         process.standardOutput = output
@@ -257,7 +268,7 @@ enum PhoneNetwork {
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         stuck.cancel()
-        return tailnetName(fromStatus: data)
+        return process.terminationStatus == 0 ? data : nil
     }
 
     /// The Mac's tailnet name from Tailscale's status, while it's running.

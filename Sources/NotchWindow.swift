@@ -7,8 +7,12 @@ enum Layout {
     static let artSize: CGFloat = 94
     static let musicHeight: CGFloat = 8 + artSize + 22   // page content below the notch strip
     static let lyricsHeight: CGFloat = 74                // three lines of lyrics under the song
-    /// The computer page: its rows, and room round them.
-    static var activityHeight: CGFloat { activitySystemHeight + 22 }
+    /// The computer page: its rows, and room round them; and the PC's under them, once it's been
+    /// heard of (see `PCSection`).
+    static var activityHeight: CGFloat {
+        activitySystemHeight + 22 + (Feature.remoteUsage.isOn && (RemoteUsage.statsRows > 0 || TailnetPC.known)
+            ? PCSection.height(rows: RemoteUsage.statsRows) : 0)
+    }
     /// Its rows: the processor, memory, network, battery and temperatures.
     static let activitySystemHeight: CGFloat = 112
     /// The usage page: Claude's graph, a row for each account's 5-hour window, then GitHub's part

@@ -55,3 +55,59 @@ enum WindowSnapTest {
         }
     }
 }
+
+/// The PC on the tailnet: Tailscale's status read, its stats, the Taildrop and RustDesk commands,
+/// and the Computer page's part for it in both looks. Nothing's sent, nothing's opened.
+@MainActor
+enum PCLinkTest {
+    static func run(render folder: String?) {
+        let check = Harness.check
+        // (Made-up addresses, in Tailscale's ranges.)
+        let status = #"{"Self":{"OS":"macOS"},"Peer":{"a":{"OS":"iOS","Online":true,"TailscaleIPs":["100.64.0.9"]},"b":{"OS":"windows","Online":false,"LastSeen":"2026-11-29T20:10:00Z","TailscaleIPs":["100.64.0.7","fd7a:115c:a1e0::7"]}}}"#
+        let peer = TailnetPC.peer(fromStatus: Data(status.utf8))
+        check(peer?.address == "100.64.0.7" && peer?.online == false && peer?.lastSeen != nil, "the Windows device, its IPv4 address, away")
+        let online = #"{"Peer":{"b":{"OS":"windows","Online":true,"LastSeen":"0001-01-01T00:00:00Z","TailscaleIPs":["100.64.0.7"]}}}"#
+        check(TailnetPC.peer(fromStatus: Data(online.utf8)).map { $0.online && $0.lastSeen == nil } == true, "online: no last seen")
+        check(TailnetPC.peer(fromStatus: Data(#"{"Peer":{"a":{"OS":"iOS"}}}"#.utf8)) == nil && TailnetPC.peer(fromStatus: Data("x".utf8)) == nil,
+              "no Windows device, or not a status: none")
+        let seen = ISO8601DateFormatter().date(from: "2026-11-29T20:10:00Z")!
+        check(TailnetPC.said(peer, now: seen.addingTimeInterval(3 * 3600)) == "away, last seen 3 h ago"
+              && TailnetPC.said(TailnetPC.Peer(online: true, lastSeen: nil, address: "x"), now: seen) == "online"
+              && TailnetPC.said(nil, now: seen) == "not on your tailnet", "said")
+        check(TailnetPC.taildropArguments(name: "Shot 1.png", address: "100.64.0.7") == ["file", "cp", "--name=Shot 1.png", "-", "100.64.0.7:"],
+              "Taildrop: the file on its input, named as it is")
+        check(TailnetPC.rustdesk("100.64.0.7")?.absoluteString == "rustdesk://connection/new/100.64.0.7", "RustDesk's link to it")
+
+        let body = #"{"device":"PC","cpu":23,"memUsed":17179869184,"memTotal":34359738368,"battery":180,"gpu":{"name":"NVIDIA GeForce RTX 4070","util":41,"memUsedMB":3072,"memTotalMB":12282,"temp":58}}"#
+        let decoded = RemoteUsage.decodeStats(Data(body.utf8))
+        check(decoded?.0 == "PC" && decoded?.1.cpu == 23 && decoded?.1.gpu?.util == 41 && decoded?.1.battery == nil,
+              "its stats read, one past reason left out")
+        check(RemoteUsage.decodeStats(Data(#"{"cpu":3}"#.utf8)) == nil && RemoteUsage.decodeStats(Data(#"{"device":"PC","memUsed":9,"memTotal":4}"#.utf8))?.1.memUsed == nil,
+              "no name: nothing; more memory used than there is: left out")
+        if let stats = decoded?.1 {
+            check(RemoteUsage.rows(stats) == 3 && PCSection.height(rows: 3) == 96, "rows for what it has")
+            check(PCSection.gpuSaid(stats.gpu!).hasPrefix("41% · ") && PCSection.gpuSaid(stats.gpu!).hasSuffix("3.0 / 12 GB"), "the card said")
+        }
+        check(PCSection.ago(4) == "just now" && PCSection.ago(40) == "40 s ago" && PCSection.ago(300) == "5 min ago", "how long since")
+
+        guard let folder, let stats = decoded?.1 else { return }
+        let latest = RemoteUsage.Latest(stats: stats, at: seen, cpu: (0..<30).map { 0.15 + 0.12 * sin(Double($0) / 2.5) })
+        for (name, look) in [("gargoyle", NotchTheme.standard), ("midnight", NotchTheme.midnight)] {
+            let view = VStack(alignment: .leading, spacing: 14) {
+                PCSection(given: (latest, TailnetPC.Peer(online: true, lastSeen: nil, address: "x"), seen.addingTimeInterval(4)))
+                PCSection(given: (latest, TailnetPC.Peer(online: false, lastSeen: seen, address: "x"), seen.addingTimeInterval(600)))
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 10)
+            .frame(width: Layout.expandedWidth, alignment: .topLeading)
+            .background(look == .midnight ? Midnight.ink : Color.black)
+            .environment(\.notchTheme, look)
+            let renderer = ImageRenderer(content: view.transaction { $0.animation = nil; $0.disablesAnimations = true })
+            renderer.scale = 2
+            guard let image = renderer.cgImage else { check(false, "pc \(name): no picture"); continue }
+            let url = URL(fileURLWithPath: folder).appendingPathComponent("pc-\(name).png")
+            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
+            check(FileManager.default.fileExists(atPath: url.path), "pc-\(name) drawn")
+        }
+    }
+}

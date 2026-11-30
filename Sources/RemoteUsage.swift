@@ -47,6 +47,41 @@ final class RemoteUsage: ObservableObject {
 
     /// Each computer's, by its name.
     @Published private(set) var devices: [String: Device] = [:]
+
+    /// A computer's stats as it last sent them (every 30 s, every 5 while the Computer page is up):
+    /// its processor and memory, and its battery and graphics if it has them (an NVIDIA card's,
+    /// as its own nvidia-smi tells: Windows keeps the processor's temperature to admin tools).
+    struct Stats: Codable, Equatable, Sendable {
+        var cpu: Int?
+        var memUsed: Int64?
+        var memTotal: Int64?
+        var battery: Int?
+        var charging: Bool?
+        var gpu: GPU?
+
+        struct GPU: Codable, Equatable, Sendable {
+            var name: String?
+            var util: Int?
+            var memUsedMB: Int?
+            var memTotalMB: Int?
+            var temp: Double?
+        }
+    }
+
+    /// Each computer's latest stats, when they came, and its processor's last few readings.
+    struct Latest: Equatable {
+        var stats: Stats
+        var at: Date
+        var cpu: [Double]
+    }
+
+    @Published private(set) var latest: [String: Latest] = [:]
+    /// The Computer page is up: a computer's told to send its stats more often.
+    var isWatched = false
+
+    /// How many rows the Computer page has for the PC's stats (for its height, see `Layout`).
+    nonisolated static var statsRows: Int { counted.withLock { $0 } }
+    private nonisolated static let counted = OSAllocatedUnfairLock(initialState: 0)
     /// Listening, and where; or why not.
     @Published private(set) var status = "Off"
 
@@ -126,12 +161,23 @@ final class RemoteUsage: ObservableObject {
         bound = nil
     }
 
-    /// A sending: `POST /usage`, with the code; anything else turned away.
+    /// A sending: `POST /usage` or `POST /stats`, with the code; anything else turned away.
     private func respond(to request: PhoneRequest, code: String) -> PhoneResponse {
-        guard request.method == "POST", request.path == "/usage" else { return .text(404, "Not found") }
+        guard request.method == "POST", request.path == "/usage" || request.path == "/stats" else { return .text(404, "Not found") }
         guard Self.matches(request.headers["x-oyl-code"] ?? "", code) else {
-            Self.log.notice("A sending of usage with the wrong code: turned away")
+            Self.log.notice("A sending with the wrong code: turned away")
             return .text(401, "Wrong code")
+        }
+        if request.path == "/stats" {
+            guard let (name, stats) = Self.decodeStats(request.body) else { return .text(400, "Couldn't read it") }
+            var kept = latest[name] ?? Latest(stats: stats, at: Date(), cpu: [])
+            kept.stats = stats
+            kept.at = Date()
+            if let cpu = stats.cpu { kept.cpu = Array((kept.cpu + [Double(cpu) / 100]).suffix(30)) }
+            latest[name] = kept
+            Self.counted.withLock { $0 = Self.rows(stats) }
+            // Told what pace to keep.
+            return .text(200, isWatched ? "watching" : "ok")
         }
         guard let device = Self.decode(request.body, now: Date()) else { return .text(400, "Couldn't read it") }
         devices[device.name] = device
@@ -139,6 +185,26 @@ final class RemoteUsage: ObservableObject {
         Self.log.notice("\(device.name, privacy: .public) sent its usage: \(device.replies.count) replies")
         return .text(200, "ok")
     }
+
+    /// A computer's stats: `{"device": "PC", "cpu": 23, "memUsed": bytes, "memTotal": bytes,
+    /// "battery": 80, "charging": true, "gpu": {"name", "util", "memUsedMB", "memTotalMB", "temp"}}`,
+    /// all but its name left out where it has none. Nil if it isn't that.
+    nonisolated static func decodeStats(_ data: Data) -> (String, Stats)? {
+        struct Sending: Decodable {
+            let device: String
+        }
+        guard let name = (try? JSONDecoder().decode(Sending.self, from: data))?.device.trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty, name.count <= 40, var stats = try? JSONDecoder().decode(Stats.self, from: data) else { return nil }
+        // Past reason: left out.
+        if let cpu = stats.cpu, !(0...100).contains(cpu) { stats.cpu = nil }
+        if let battery = stats.battery, !(0...100).contains(battery) { stats.battery = nil }
+        if let used = stats.memUsed, let total = stats.memTotal, used < 0 || total <= 0 || used > total { stats.memUsed = nil; stats.memTotal = nil }
+        return (name, stats)
+    }
+
+    /// The rows the stats take on the Computer page: processor and memory, and graphics and battery
+    /// where it has them.
+    nonisolated static func rows(_ stats: Stats) -> Int { 2 + (stats.gpu == nil ? 0 : 1) + (stats.battery == nil ? 0 : 1) }
 
     /// `given` against `code`, every character looked at whatever the first wrong one.
     nonisolated static func matches(_ given: String, _ code: String) -> Bool {

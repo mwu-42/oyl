@@ -223,6 +223,9 @@ struct ShelfCard: View {
             menu.addItem(ClosureMenuItem(title: many ? "Open \(items.count)" : "Open") { shelf.open(items) })
             menu.addItem(ClosureMenuItem(title: many ? "Copy \(items.count)" : "Copy") { shelf.copy(items) })
             menu.addItem(ClosureMenuItem(title: many ? "AirDrop \(items.count)…" : "AirDrop…") { shelf.airDrop(items) })
+            if Feature.remoteUsage.isOn, TailnetPC.shared.peer != nil, files {
+                menu.addItem(ClosureMenuItem(title: many ? "Send \(items.count) to the PC" : "Send to the PC") { TailnetPC.shared.send(items.map(\.url)) })
+            }
             if files {
                 menu.addItem(ClosureMenuItem(title: "Show in Finder") { shelf.reveal(items) })
             }
@@ -253,6 +256,8 @@ struct ShelfTile: View {
     /// Shows its menu: the formats it converts to, or (true) everything.
     let menu: (Bool) -> Void
     @StateObject private var hover = LocalState(false)
+    /// The PC, to send it to (see `TailnetPC`).
+    @ObservedObject private var pc = TailnetPC.shared
     @Environment(\.notchTheme) private var theme
 
     static let picture = CGSize(width: 104, height: 68)
@@ -405,6 +410,19 @@ struct ShelfTile: View {
             Spacer()
             HStack(spacing: 4) {
                 Spacer()
+                // To the PC, by Taildrop, with it on the tailnet: going, gone, or why not.
+                if Feature.remoteUsage.isOn, pc.peer != nil, item.kind != .photo {
+                    let state = pc.sending[item.url.path]
+                    let symbol = switch state {
+                    case .going: "arrow.up"
+                    case .sent: "checkmark"
+                    case .failed: "exclamationmark"
+                    case nil: "pc"
+                    }
+                    let help: String = if case .failed(let why) = state { "Couldn't send it to the PC: " + why }
+                        else { these.map { "Send \($0) to the PC (Taildrop)" } ?? "Send to the PC (Taildrop)" }
+                    button(symbol, help: help) { pc.send(items.map(\.url)) }
+                }
                 // (AirDrop's own mark isn't one of the symbols apps get; this is the nearest.)
                 button("dot.radiowaves.up.forward", help: these.map { "AirDrop \($0)" } ?? "AirDrop") { shelf.airDrop(items) }
                 button("arrow.triangle.2.circlepath", help: these.map { "Convert \($0) to another format" } ?? "Convert to another format") {
