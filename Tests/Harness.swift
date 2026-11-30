@@ -22,6 +22,7 @@ enum Harness {
         if only == "alerts" { AlertsTest.run(render: CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : nil) }
         if only == "mission" { MissionGroupsTest.run(render: CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : nil) }
         if only == "tokentime" { TokenTimeTest.run() }
+        if only == "tabs" { TabsTest.run(render: CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : nil) }
         if only == "morning" { MorningStaggerTest.run() }
         if only == "pc" { PCLinkTest.run(render: CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : nil) }
         if only == "snap" { WindowSnapTest.run(render: CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : nil) }

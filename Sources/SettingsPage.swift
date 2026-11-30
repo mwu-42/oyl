@@ -108,8 +108,10 @@ struct SettingsPage: View {
             }
             items += [
                 feature(.awakePage, "Keep-awake page", "Keeping the Mac awake"),
-                feature(.activityPage, "Computer page", "The processor, memory, network, battery and the Mac's temperature"),
-                feature(.usagePage, "Usage page", "Claude Code's tokens and 5-hour windows, your commits and GitHub's grid"),
+                feature(.usagePage, "Claude page", "Claude Code's tokens and each account's 5-hour window, in the stats' group of tabs"),
+                feature(.githubPage, "GitHub page", "Your commits and GitHub's grid, in the stats' group of tabs"),
+                feature(.activityPage, "MacBook page", "The processor, memory, network, battery and the Mac's temperature"),
+                feature(.pcPage, "PC page", "Your PC's stats, whether it's up, and opening it in RustDesk (with Other computers on)"),
                 feature(.githubGrid, "GitHub grid", "Your GitHub contributions this past year, on the usage page, read with GitHub's gh tool"),
                 feature(.claudeLimit, "Claude's 5 hours", "On the usage page: how much of Claude's 5-hour limit window is used and when it resets, as Claude Code's /usage says, read every few minutes"),
                 feature(.claudeLimitBar, "5 hours on the bar", "On the menu bar, just right of the notch: how much of Claude's 5-hour limit window is left (5h 81% left), amber under 20%"),

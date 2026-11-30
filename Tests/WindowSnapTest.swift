@@ -140,3 +140,30 @@ enum MorningStaggerTest {
         check(Feature.offToBegin.contains(.morningClaudePersonal) && Feature.offToBegin.contains(.claudeChainPersonal), "off to begin with")
     }
 }
+
+/// The notch's row of tabs, the stats grouped in an outline, in both looks.
+@MainActor
+enum TabsTest {
+    static func run(render folder: String?) {
+        let check = Harness.check
+        check(PageTabs.stats == [.usage, .github, .activity, .pc], "the stats: Claude, GitHub, the MacBook, the PC")
+        check(Layout.githubPageHeight > 22 && Layout.pcPageHeight >= 22 + 16, "GitHub's and the PC's pages have room")
+        guard let folder else { return }
+        let all: [NotchPage] = [.agents, .music, .timers, .inbox, .awake, .usage, .github, .activity, .pc, .mirror, .settings]
+        for (name, look) in [("gargoyle", NotchTheme.standard), ("midnight", NotchTheme.midnight)] {
+            let view = VStack(spacing: 10) {
+                PageTabs(page: .constant(.github), agent: nil, skin: .white, tabs: all)
+                PageTabs(page: .constant(.music), agent: nil, skin: .white, tabs: all)
+            }
+            .padding(12)
+            .background(look == .midnight ? Midnight.ink : Color.black)
+            .environment(\.notchTheme, look)
+            let renderer = ImageRenderer(content: view.transaction { $0.animation = nil; $0.disablesAnimations = true })
+            renderer.scale = 2
+            guard let image = renderer.cgImage else { check(false, "tabs \(name): no picture"); continue }
+            let url = URL(fileURLWithPath: folder).appendingPathComponent("tabs-\(name).png")
+            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
+            check(FileManager.default.fileExists(atPath: url.path), "tabs-\(name) drawn")
+        }
+    }
+}

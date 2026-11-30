@@ -90,6 +90,7 @@ final class TokenUsage: ObservableObject {
     private var hearing: AnyCancellable?
 
     private static let interval = 30.0
+    private var watching = 0
     private let reader = TranscriptReader()
     private let queue = DispatchQueue(label: "oyl.TokenUsage", qos: .utility)
     private var timer: Timer?
@@ -108,7 +109,9 @@ final class TokenUsage: ObservableObject {
         if merged != totals { totals = merged }
     }
 
+    /// Something that shows it is up (Claude's page, GitHub's): read now and every 30 s while any is.
     func start() {
+        watching += 1
         guard timer == nil else { return }
         refresh()
         let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
@@ -120,6 +123,8 @@ final class TokenUsage: ObservableObject {
     }
 
     func stop() {
+        watching = max(watching - 1, 0)
+        guard watching == 0 else { return }
         timer?.invalidate()
         timer = nil
     }

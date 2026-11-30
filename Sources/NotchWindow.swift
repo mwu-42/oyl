@@ -7,19 +7,17 @@ enum Layout {
     static let artSize: CGFloat = 94
     static let musicHeight: CGFloat = 8 + artSize + 22   // page content below the notch strip
     static let lyricsHeight: CGFloat = 74                // three lines of lyrics under the song
-    /// The computer page: its rows, and room round them; and the PC's under them, once it's been
-    /// heard of (see `PCSection`).
-    static var activityHeight: CGFloat {
-        activitySystemHeight + 22 + (Feature.remoteUsage.isOn && (RemoteUsage.statsRows > 0 || TailnetPC.known)
-            ? PCSection.height(rows: RemoteUsage.statsRows) : 0)
-    }
+    /// The MacBook's page: its rows, and room round them.
+    static var activityHeight: CGFloat { activitySystemHeight + 22 }
+    /// The PC's page: its header and its stats' rows (see `PCSection`), and room round them.
+    static var pcPageHeight: CGFloat { 22 + PCSection.height(rows: RemoteUsage.statsRows) - 8 }
+    /// GitHub's page: its header, the commits and the grid (see `GitHubSection`), and room round them.
+    static var githubPageHeight: CGFloat { 22 + max(GitHubSection.height - 8, 16) }
     /// Its rows: the processor, memory, network, battery and temperatures.
     static let activitySystemHeight: CGFloat = 112
-    /// The usage page: Claude's graph, a row for each account's 5-hour window, then GitHub's part
-    /// (see `GitHubSection.height`).
+    /// Claude's page: its graph and a row for each account's 5-hour window.
     static var usageHeight: CGFloat {
         22 + ClaudeGraph.height(accounts: ClaudeLimit.rows) + (Feature.claudeLimit.isOn ? 24 * CGFloat(ClaudeLimit.rows) : 0)
-            + GitHubSection.height
     }
     /// GitHub's grid, under them (and the gap over it): a row of months, then seven of days.
     static let githubHeight: CGFloat = 54
@@ -85,7 +83,8 @@ enum NotchMode {
 }
 
 enum NotchPage {
-    case music, timers, inbox, awake, agents, activity, usage, mirror
+    /// (`usage` is Claude's stats, `activity` the MacBook's: the four stats pages are grouped.)
+    case music, timers, inbox, awake, agents, activity, usage, github, pc, mirror
     /// Every setting, from the Oyls page (or a right-click on the notch); it has no tab.
     case settings
 }
@@ -348,7 +347,7 @@ final class NotchState: ObservableObject {
     /// The pages with tabs, in order: Oyl's own (always), then those turned on, then the settings
     /// (always).
     var tabs: [NotchPage] {
-        [.agents, .music, .timers, .inbox, .awake, .activity, .usage, .mirror, .settings].filter(shows)
+        [.agents, .music, .timers, .inbox, .awake, .usage, .github, .activity, .pc, .mirror, .settings].filter(shows)
     }
 
     /// Whether `page` is one of the notch's now (Oyl's and the settings always are).
@@ -361,6 +360,8 @@ final class NotchState: ObservableObject {
         case .awake: return Feature.awakePage.isOn
         case .activity: return Feature.activityPage.isOn
         case .usage: return Feature.usagePage.isOn
+        case .github: return Feature.githubPage.isOn && (Feature.githubGrid.isOn || Feature.commitTimeline.isOn)
+        case .pc: return Feature.pcPage.isOn && PCSection.isShown
         case .mirror: return showsMirrorTab
         }
     }
@@ -455,7 +456,10 @@ final class NotchState: ObservableObject {
     /// Midnight Oyl has no calendar bar, so no row of its settings.
     var oylSettingsRows: Int { 2 }
 
-    var expandedWidth: CGFloat { max(Layout.expandedWidth, metrics.size.width + 2 * Layout.tabsWing(tabs: tabs.count)) }
+    var expandedWidth: CGFloat {
+        let grouped = tabs.contains { PageTabs.stats.contains($0) }
+        return max(Layout.expandedWidth, metrics.size.width + 2 * (Layout.tabsWing(tabs: tabs.count) + (grouped ? PageTabs.groupPadding : 0)))
+    }
 
     /// The open notch's width. A timer's alarm, which has no tabs to fit, pops out 15% smaller
     /// than the notch would be with every tab standard width (Oyl's is wider).
@@ -481,6 +485,8 @@ final class NotchState: ObservableObject {
                 + (hasOylsFooter ? Layout.chatsFooterHeight : 0)
         case .activity: return Layout.activityHeight
         case .usage: return Layout.usageHeight
+        case .github: return Layout.githubPageHeight
+        case .pc: return Layout.pcPageHeight
         case .mirror: return Layout.mirrorHeight
         case .settings:
             let rows = (SettingsPage.items(settingsSection, state: self).count + 1) / 2
@@ -548,7 +554,7 @@ final class NotchState: ObservableObject {
 
     var windowSize: CGSize {
         let tallest = max(Layout.musicHeight + Layout.lyricsHeight, Layout.awakeHeight, Layout.alertHeight, Layout.mirrorHeight,
-                          Layout.activityHeight, Layout.usageHeight,
+                          Layout.activityHeight, Layout.usageHeight, Layout.githubPageHeight, Layout.pcPageHeight,
                           Layout.timersHeight(list: max(timerListHeight, Layout.timerRows(Layout.maxVisibleTimers))),
                           Layout.oylsHeight(rows: Layout.maxVisibleOyls) + Layout.oylSettingsHeight(rows: 3) + Layout.chatsFooterHeight,
                           Layout.settingsHeight(rows: Layout.settingsRowsFit),

@@ -208,24 +208,12 @@ struct ActivityPage: View {
     private var tint: Color { theme.tint(ActivityPage.tint) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            system
-            // The PC under it, with other computers on (see `PCSection`).
-            if PCSection.isShown { PCSection() }
-        }
-        .padding(.horizontal, 24)
-        .padding(.top, 6)
-        .padding(.bottom, 16)
-        .onAppear {
-            stats.start()
-            RemoteUsage.shared.isWatched = true
-            TailnetPC.shared.watch(true)
-        }
-        .onDisappear {
-            stats.stop()
-            RemoteUsage.shared.isWatched = false
-            TailnetPC.shared.watch(false)
-        }
+        system
+            .padding(.horizontal, 24)
+            .padding(.top, 6)
+            .padding(.bottom, 16)
+            .onAppear { stats.start() }
+            .onDisappear { stats.stop() }
     }
 
     var system: some View {
@@ -582,28 +570,56 @@ private struct Sparkline: View {
     }
 }
 
-/// The usage page: Claude Code's tokens (both accounts', see `ClaudeAccount`), each account's
-/// 5-hour window, your commits, and GitHub's grid under them.
+/// Claude's page, first of the stats: Claude Code's tokens (both accounts', see `ClaudeAccount`),
+/// and each account's 5-hour window.
 struct UsagePage: View {
     @ObservedObject var usage = TokenUsage.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ClaudeUsageRows(totals: usage.totals)
-            // (The page is taller by it, so it's at the foot: see `GitHubSection.height`.)
-            GitHubSection()
-        }
-        .padding(.horizontal, 24)
-        .padding(.top, 6)
-        .padding(.bottom, 16)
-        .onAppear {
-            usage.start()
-            CommitTimeline.shared.start()
-        }
-        .onDisappear {
-            usage.stop()
-            CommitTimeline.shared.stop()
-        }
+        ClaudeUsageRows(totals: usage.totals)
+            .padding(.horizontal, 24)
+            .padding(.top, 6)
+            .padding(.bottom, 16)
+            .onAppear { usage.start() }
+            .onDisappear { usage.stop() }
+    }
+}
+
+/// GitHub's page: your commits and its grid (see `GitHubSection`). Claude's tokens are read
+/// alongside, as it's from the folders Claude Code's worked in that the commits' repositories come.
+struct GitHubPage: View {
+    var body: some View {
+        GitHubSection(leading: 0)
+            .padding(.horizontal, 24)
+            .padding(.top, 6)
+            .padding(.bottom, 16)
+            .onAppear {
+                TokenUsage.shared.start()
+                CommitTimeline.shared.start()
+            }
+            .onDisappear {
+                TokenUsage.shared.stop()
+                CommitTimeline.shared.stop()
+            }
+    }
+}
+
+/// The PC's page: whether it's up, open it in RustDesk, and its stats (see `PCSection`); it's told
+/// to send them more often while this is up.
+struct PCPage: View {
+    var body: some View {
+        PCSection()
+            .padding(.horizontal, 24)
+            .padding(.top, 6)
+            .padding(.bottom, 16)
+            .onAppear {
+                RemoteUsage.shared.isWatched = true
+                TailnetPC.shared.watch(true)
+            }
+            .onDisappear {
+                RemoteUsage.shared.isWatched = false
+                TailnetPC.shared.watch(false)
+            }
     }
 }
 
@@ -1178,6 +1194,8 @@ struct CommitRow: View {
 /// month or year, remembered), your commits, then its grid.
 struct GitHubSection: View {
     @ObservedObject private var features = Features.shared
+    /// Room over it (none on its own page).
+    var leading: CGFloat = 8
     @AppStorage("usage.githubSpan") private var spanName = GitHubSpan.year.rawValue
     @Environment(\.notchTheme) private var theme
 
@@ -1205,7 +1223,7 @@ struct GitHubSection: View {
                 if features.isOn(.commitTimeline) { CommitRow(span: span) }
                 if features.isOn(.githubGrid) { GitHubRow(span: span) }
             }
-            .padding(.top, 8)
+            .padding(.top, leading)
         }
     }
 }

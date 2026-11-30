@@ -421,13 +421,22 @@ struct ExpandedNotch: View {
                     case .activity:
                         ActivityPage(stats: stats)
                             .transition(NotchView.swap)
+                    case .github:
+                        GitHubPage()
+                            .settingsMenu(.notch) {
+                                FeatureToggle(.githubGrid, "GitHub's grid")
+                                FeatureToggle(.commitTimeline, "Commits")
+                            }
+                            .transition(NotchView.swap)
+                    case .pc:
+                        PCPage()
+                            .settingsMenu(.notch) { FeatureToggle(.remoteUsage, "Other computers") }
+                            .transition(NotchView.swap)
                     case .usage:
                         UsagePage()
                             .settingsMenu(.notch) {
                                 FeatureToggle(.claudeLimit, "Claude's 5 hours here")
                                 FeatureToggle(.claudeLimitBar, "5 hours on the bar")
-                                FeatureToggle(.githubGrid, "GitHub's grid")
-                                FeatureToggle(.commitTimeline, "Commits")
                             }
                             .transition(NotchView.swap)
                     case .mirror:
@@ -468,8 +477,16 @@ struct PageTabs: View {
             if tabs.contains(.timers) { tab(.timers, symbol: "timer") }
             if tabs.contains(.inbox) { tab(.inbox, symbol: "tray.and.arrow.down") }
             if tabs.contains(.awake) { tab(.awake, symbol: AwakePage.symbol) }
-            if tabs.contains(.activity) { tab(.activity, symbol: "cpu") }
-            if tabs.contains(.usage) { tab(.usage, symbol: "chart.bar.xaxis") }
+            // The stats, together in an outline of their own: Claude, GitHub, the MacBook, the PC.
+            let stats = Self.stats.filter(tabs.contains)
+            if !stats.isEmpty {
+                HStack(spacing: 2) {
+                    ForEach(stats, id: \.self) { page in tab(page, symbol: Self.symbol(of: page)) }
+                }
+                .padding(Self.groupPadding / 2)
+                .overlay(Capsule().strokeBorder(midnight ? Midnight.silver.opacity(0.35) : Color.white.opacity(0.28), lineWidth: 0.75))
+                .help("Stats")
+            }
             if tabs.contains(.mirror) { tab(.mirror, symbol: "camera.fill") }
             tab(.settings, symbol: "gearshape")
         }
@@ -477,6 +494,21 @@ struct PageTabs: View {
         // Midnight Oyl's is engraved: an outline, not a fill.
         .background(Capsule().fill(.white.opacity(midnight ? 0 : 0.08)))
         .overlay(Capsule().strokeBorder(Midnight.silver.opacity(midnight ? 0.22 : 0), lineWidth: 0.5))
+    }
+
+    /// The stats' pages, in their group's order.
+    static let stats: [NotchPage] = [.usage, .github, .activity, .pc]
+    /// What the outline round them adds, either side.
+    static let groupPadding: CGFloat = 4
+
+    static func symbol(of page: NotchPage) -> String {
+        switch page {
+        case .usage: return "sparkle"
+        case .github: return "chevron.left.forwardslash.chevron.right"
+        case .activity: return "laptopcomputer"
+        case .pc: return "pc"
+        default: return "circle"
+        }
     }
 
     /// All alike, unselected; staying awake has its own indicator at the other end of the strip.

@@ -64,6 +64,8 @@ struct PageMenu {
         case .awake: return .awakePage
         case .activity: return .activityPage
         case .usage: return .usagePage
+        case .github: return .githubPage
+        case .pc: return .pcPage
         case .agents, .mirror, .settings: return nil
         }
     }
@@ -74,8 +76,10 @@ struct PageMenu {
         case .timers: return "Timers"
         case .inbox: return "Inbox"
         case .awake: return "Awake"
-        case .activity: return "Computer"
-        case .usage: return "Usage"
+        case .activity: return "MacBook"
+        case .usage: return "Claude"
+        case .github: return "GitHub"
+        case .pc: return "PC"
         case .agents: return "Oyls"
         case .mirror: return "Mirror"
         case .settings: return "Settings"
