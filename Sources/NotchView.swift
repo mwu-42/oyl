@@ -83,6 +83,8 @@ struct NotchView: View {
         let size = state.size(for: mode)
         let topRadius = NotchState.topRadius(mode)
         let lifted = mode == .expanded || state.isPopped
+        // What it closes to (the notch, or its wings with music on), for the open page to shrink to.
+        let closedWidth = state.size(for: state.closedMode).width + 2 * NotchState.topRadius(state.closedMode)
 
         // Content is laid out at its final size and revealed by the growing clip shape. With the
         // lid shut, there's none (so none of it animates for no one).
@@ -91,7 +93,7 @@ struct NotchView: View {
             case .expanded:
                 ExpandedNotch(state: state, nowPlaying: nowPlaying, timers: timers, awake: awake, agents: agents,
                               bedtime: bedtime, gestures: gestures, stats: stats)
-                    .transition(Self.shrink(to: state.metrics.size.width / max(size.width + 2 * topRadius, 1)))
+                    .transition(Self.shrink(to: closedWidth / max(size.width + 2 * topRadius, 1)))
             case .compact:
                 CompactNotch(layout: state.compact, size: size, notchWidth: state.metrics.size.width, timers: timers)
                     .transition(Self.swap)
@@ -121,7 +123,7 @@ struct NotchView: View {
 
 
 /// The closed notch's going, as it shrinks back to the hardware notch's size: solid until the
-/// last tenth of the way (the size of the notch by then, black on black), and gone at the end.
+/// last 3% of the way (a few points from the notch's size by then, black on black), and gone at the end.
 struct Shutting: ViewModifier, Animatable {
     var amount: Double
 
@@ -131,7 +133,7 @@ struct Shutting: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        content.opacity(1 - Wilting.smooth((amount - 0.9) / 0.1))
+        content.opacity(1 - Wilting.smooth((amount - 0.97) / 0.03))
     }
 }
 

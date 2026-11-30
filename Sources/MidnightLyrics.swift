@@ -25,7 +25,7 @@ struct LyricsSky: View {
     let nowPlaying: NowPlaying
     /// Where in the band they float.
     let area: CGRect
-    /// How far they've come in with the page (and gone as it wilts).
+    /// How far they've come in with the page (and cut away with it by the petals as it wilts).
     let shown: Double
 
     /// A touch early, as under the song, so a line's up as it's sung rather than just after.
