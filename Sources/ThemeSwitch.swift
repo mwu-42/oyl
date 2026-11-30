@@ -13,15 +13,18 @@ struct ThemeSwitch: View {
     /// Whether it's Midnight Oyl's look now (so the switch is on).
     let midnight: Bool
     var title = "Midnight Oyl"
+    /// Its sky and moon alone, without its name (at the open notch's top right).
+    var compact = false
     let flip: () -> Void
     @StateObject private var hover: LocalState<Bool>
     /// Slid across, the look about to change.
     @StateObject private var going = LocalState(false)
 
     /// `hovered`: as if pointed at from the first (for pictures of it).
-    init(midnight: Bool, title: String = "Midnight Oyl", hovered: Bool = false, flip: @escaping () -> Void) {
+    init(midnight: Bool, title: String = "Midnight Oyl", compact: Bool = false, hovered: Bool = false, flip: @escaping () -> Void) {
         self.midnight = midnight
         self.title = title
+        self.compact = compact
         self.flip = flip
         _hover = StateObject(wrappedValue: LocalState(hovered))
     }
@@ -50,11 +53,13 @@ struct ThemeSwitch: View {
         Button(action: switchLooks) {
             HStack(spacing: 6) {
                 if midnight { night } else { day }
-                Text(title)
-                    .font(Midnight.flourish(midnight ? 12 : 11.5))
-                    .foregroundStyle((midnight ? Midnight.white : Color.white).opacity(lit ? 1 : 0.8))
-                    .lineLimit(1)
-                    .fixedSize()
+                if !compact {
+                    Text(title)
+                        .font(Midnight.flourish(midnight ? 12 : 11.5))
+                        .foregroundStyle((midnight ? Midnight.white : Color.white).opacity(lit ? 1 : 0.8))
+                        .lineLimit(1)
+                        .fixedSize()
+                }
             }
             .contentShape(Rectangle())
         }

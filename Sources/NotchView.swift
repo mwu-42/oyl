@@ -311,7 +311,8 @@ struct ExpandedNotch: View {
                 Color.clear.frame(width: width, height: notch.height)
             }
             // The strip beside the hardware notch: page tabs left; right, the next timer and the
-            // awake indicator (unless their own page is showing), then the hand gestures toggle.
+            // awake indicator (unless their own page is showing), the hand gestures toggle, then
+            // the look's switch.
             HStack(spacing: 0) {
                 if !state.isAlerting {
                     PageTabs(page: $state.page, agent: agents.lead?.activity,
@@ -341,9 +342,15 @@ struct ExpandedNotch: View {
                     }
                     .transition(.opacity)
                 }
+                // The look's own switch, always there, last: Oyl's or Midnight Oyl's.
+                ThemeSwitch(midnight: theme == .midnight, compact: true) {
+                    state.theme = theme == .midnight ? .standard : .midnight
+                }
+                .padding(.leading, 8)
+                .help(theme == .midnight ? "Back to Oyl's look" : "Midnight Oyl: a celestial atlas, for looking at")
             }
-            // A little tighter on the right, where an hour-long timer, the awake indicator and the
-            // toggle all have to fit beside the notch.
+            // A little tighter on the right, where an hour-long timer, the awake indicator, the
+            // toggle and the look's switch all have to fit beside the notch.
             .padding(.leading, Layout.stripPadding)
             .padding(.trailing, 16)
             .frame(width: width, height: state.inFullscreen ? Layout.fullscreenStripHeight : notch.height)

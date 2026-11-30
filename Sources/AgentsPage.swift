@@ -44,9 +44,7 @@ struct OylsPage: View {
                 }
             }
             HStack(spacing: 16) {
-                // Unlike the others, for it changes the whole look.
-                ThemeSwitch(midnight: midnight) { state.theme = midnight ? .standard : .midnight }
-                    .help("Midnight Oyl: a celestial atlas, for looking at")
+                // (The look's switch is at the open notch's top right, always.)
                 // Staying open on display (as clicking its moon does): Midnight Oyl's alone.
                 if midnight {
                     option("Stay open", isOn: state.isPinned) { state.isPinned.toggle() }

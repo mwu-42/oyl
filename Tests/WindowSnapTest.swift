@@ -160,6 +160,19 @@ enum TabsTest {
             .padding(12)
             .background(look == .midnight ? Midnight.ink : Color.black)
             .environment(\.notchTheme, look)
+            let switches = HStack(spacing: 20) {
+                ThemeSwitch(midnight: look == .midnight, compact: true) {}
+                ThemeSwitch(midnight: look == .midnight, compact: true, hovered: true) {}
+            }
+            .padding(14)
+            .background(look == .midnight ? Midnight.ink : Color.black)
+            .environment(\.notchTheme, look)
+            let switchRenderer = ImageRenderer(content: switches)
+            switchRenderer.scale = 3
+            if let image = switchRenderer.cgImage {
+                try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+                    .write(to: URL(fileURLWithPath: folder).appendingPathComponent("switch-\(name).png"))
+            }
             let starts = MorningRow()
                 .padding(.horizontal, 24).padding(.vertical, 8)
                 .frame(width: Layout.expandedWidth, alignment: .leading)
