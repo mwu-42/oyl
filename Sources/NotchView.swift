@@ -19,11 +19,11 @@ struct NotchView: View {
     /// A timer that's done pops the notch out on its own, with a bounce, so it's noticed.
     static let announce = Animation.spring(response: 0.5, dampingFraction: 0.6)
     static let swap = AnyTransition(.blurReplace).animation(.interactiveSpring(dampingFraction: 1.2))
-    /// The open notch, closing: shrunk into the notch with it, toward the top, never faded. At
-    /// `scale` its width goes as the notch's does (the same spring), so it fills it all the way in.
-    static func shrink(to scale: CGFloat) -> AnyTransition {
-        .asymmetric(insertion: swap, removal: AnyTransition.scale(scale: scale, anchor: .top).animation(close))
-    }
+    /// The open page, closing: opening in reverse. It stays as it is, at its own size, as the
+    /// shape shrinks over it (kept till the close is done, unfaded, by `Shutting`).
+    static let closing = AnyTransition.asymmetric(
+        insertion: swap,
+        removal: .modifier(active: Shutting(amount: 1), identity: Shutting(amount: 0)).animation(close))
 
     var body: some View {
         // In Midnight Oyl, open is the bloom, over the notch, which stays as it is closed. (With
@@ -83,8 +83,6 @@ struct NotchView: View {
         let size = state.size(for: mode)
         let topRadius = NotchState.topRadius(mode)
         let lifted = mode == .expanded || state.isPopped
-        // What it closes to (the notch, or its wings with music on), for the open page to shrink to.
-        let closedWidth = state.size(for: state.closedMode).width + 2 * NotchState.topRadius(state.closedMode)
 
         // Content is laid out at its final size and revealed by the growing clip shape. With the
         // lid shut, there's none (so none of it animates for no one).
@@ -93,7 +91,7 @@ struct NotchView: View {
             case .expanded:
                 ExpandedNotch(state: state, nowPlaying: nowPlaying, timers: timers, awake: awake, agents: agents,
                               bedtime: bedtime, gestures: gestures, stats: stats)
-                    .transition(Self.shrink(to: closedWidth / max(size.width + 2 * topRadius, 1)))
+                    .transition(Self.closing)
             case .compact:
                 CompactNotch(layout: state.compact, size: size, notchWidth: state.metrics.size.width, timers: timers)
                     .transition(Self.swap)
