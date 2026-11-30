@@ -46,7 +46,7 @@ struct AwakePage: View {
             }
 
             HStack(spacing: 6) {
-                chip(symbol: "clock.fill", title: "2 hours", selected: awake.length == AwakeManager.usual, action: awake.startUsual)
+                chip(symbol: "clock.fill", title: "1 hour", selected: awake.length == AwakeManager.usual, action: awake.startUsual)
                 chip(symbol: "infinity", title: "Until I stop", selected: awake.mode == .indefinitely) {
                     awake.start(.indefinitely)
                 }

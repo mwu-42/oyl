@@ -4,7 +4,7 @@ import IOKit.ps
 import IOKit.pwr_mgt
 import ObjectiveC.runtime
 
-/// Keeps the Mac awake for a while, like Amphetamine: two hours unless told otherwise, until
+/// Keeps the Mac awake for a while, like Amphetamine: an hour unless told otherwise, until
 /// stopped, for a set time, or while an app is open. It keeps running with the lid closed too:
 /// then, with no other screen on, the screen and the keyboard's light go off (and come back as
 /// they were when the lid opens), the speakers can be muted and Low Power Mode put on, and Oyl
@@ -32,7 +32,7 @@ final class AwakeManager: ObservableObject {
     /// The longest it'll stay awake for a set time.
     static let longest: TimeInterval = 24 * 3600
     /// How long it stays awake when not told how long.
-    static let usual: TimeInterval = 2 * 3600
+    static let usual: TimeInterval = 3600
     /// How soon Oyl has to be back after quitting for a session to carry on.
     static let resumeWithin: TimeInterval = 10 * 60
     /// How long the lid has to stay down before it counts as shut: one only just down may be on its
@@ -129,7 +129,7 @@ final class AwakeManager: ObservableObject {
 
     var isActive: Bool { mode != nil }
 
-    /// Two hours.
+    /// An hour.
     func startUsual() {
         start(.until(Date().addingTimeInterval(Self.usual)))
     }
