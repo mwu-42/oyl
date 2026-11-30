@@ -18,6 +18,7 @@ enum Layout {
     /// Claude's page: its graph and a row for each account's 5-hour window.
     static var usageHeight: CGFloat {
         22 + ClaudeGraph.height(accounts: ClaudeLimit.rows) + (Feature.claudeLimit.isOn ? 24 * CGFloat(ClaudeLimit.rows + 1) : 0)
+            + 8 + githubHeight
     }
     /// GitHub's grid, under them (and the gap over it): a row of months, then seven of days.
     static let githubHeight: CGFloat = 54

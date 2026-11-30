@@ -176,3 +176,61 @@ enum TabsTest {
         }
     }
 }
+
+/// The year's grid of Claude's tokens: the days kept never less than they've had, the weeks laid
+/// out as GitHub's are, and pictures in both looks.
+@MainActor
+enum TokenGridTest {
+    static func run(render folder: String?) {
+        let check = Harness.check
+        let kept = ["2026-11-01": ["school": 500], "2026-11-02": ["school": 900, "personal": 100]]
+        let computed = ["2026-11-02": ["school": 700, "personal": 300], "2026-11-03": ["personal": 50]]
+        let merged = TokenUsage.merged(kept, with: computed)
+        check(merged["2026-11-01"] == ["school": 500] && merged["2026-11-02"] == ["school": 900, "personal": 300]
+              && merged["2026-11-03"] == ["personal": 50], "each day's each account's, the more of the two; none lost")
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 29, hour: 15))!  // a Sunday
+        var totals = TokenUsage.Totals()
+        var series = TokenUsage.Series()
+        series.daily[TokenUsage.days - 1] = 1200; series.daily[TokenUsage.days - 2] = 800
+        totals.accounts = ["": series]
+        var pc = TokenUsage.Series()
+        pc.daily[TokenUsage.days - 1] = 300
+        totals.remote = [TokenUsage.RemoteShare(device: "PC", account: "personal", series: pc)]
+        let days = TokenUsage.days(of: totals, names: ["": "school"], now: now, calendar: calendar)
+        check(days["2026-11-29"] == ["school": 1200, "personal": 300] && days["2026-11-28"] == ["school": 800], "by date, by account's name, the PC's in its account's")
+        let weeks = TokenGrid.weeks(of: merged.merging(days) { a, _ in a }, now: now, calendar: calendar)
+        check(weeks.count == 53 && weeks.last?.count == 1 && weeks.last?.first?.date == "2026-11-29" && weeks.last?.first?.weekday == 0,
+              "53 weeks, today on its own on the Sunday that starts the last")
+        let flat = weeks.joined()
+        check(flat.first { $0.date == "2026-11-29" }?.level == 4 && flat.first { $0.date == "2026-11-03" }?.level == 1
+              && flat.first { $0.date == "2026-06-01" }?.level == 0, "busier, brighter; none, none")
+
+        guard let folder else { return }
+        var history: [String: [String: Int]] = [:]
+        let formatter = DateFormatter()
+        formatter.calendar = calendar; formatter.timeZone = calendar.timeZone; formatter.dateFormat = "yyyy-MM-dd"
+        for back in 0..<90 {
+            let day = calendar.date(byAdding: .day, value: -back, to: now)!
+            let weekend = [1, 7].contains(calendar.component(.weekday, from: day))
+            var those: [String: Int] = ["school": weekend ? 0 : 1_000_000 + 120_000 * (back * 7 % 11)]
+            if back < 6 { those["personal"] = 400_000 + 300_000 * (back % 3) }
+            history[formatter.string(from: day)] = those
+        }
+        let accounts = [ClaudeAccount.default, ClaudeAccount(name: "personal", folder: URL(fileURLWithPath: "/tmp/none"))]
+        for (name, look) in [("gargoyle", NotchTheme.standard), ("midnight", NotchTheme.midnight)] {
+            let view = TokenGrid(history: history, accounts: accounts, now: now)
+                .padding(.horizontal, 24).padding(.vertical, 10)
+                .frame(width: Layout.expandedWidth)
+                .background(look == .midnight ? Midnight.ink : Color.black)
+                .environment(\.notchTheme, look)
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 2
+            guard let image = renderer.cgImage else { check(false, "grid \(name): no picture"); continue }
+            let url = URL(fileURLWithPath: folder).appendingPathComponent("tokengrid-\(name).png")
+            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
+            check(FileManager.default.fileExists(atPath: url.path), "tokengrid-\(name) drawn")
+        }
+    }
+}

@@ -628,6 +628,7 @@ struct PCPage: View {
 struct ClaudeUsageRows: View {
     let totals: TokenUsage.Totals?
     @ObservedObject private var limit = ClaudeLimit.shared
+    @ObservedObject private var usage = TokenUsage.shared
     @ObservedObject private var features = Features.shared
 
     var body: some View {
@@ -641,6 +642,8 @@ struct ClaudeUsageRows: View {
                 }
                 MorningRow()
             }
+            // The year, a day to a square.
+            TokenGrid(history: usage.history, accounts: limit.accounts)
         }
         .onAppear { limit.nudge() }
     }
@@ -727,6 +730,131 @@ struct MorningRow: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Claude Code's tokens over the past year, a day to a square as GitHub's grid has your
+/// contributions (a week to a column, Sunday at the top, the months over them): brighter the more,
+/// in the accounts' colors mixed as each day's were shared (school's cardinal, personal's blue,
+/// the PC's in personal's). From the days kept (see `TokenUsage.history`): a month at first,
+/// filling out from then on. Point at a day for its tokens and date. In Oyl's look rounded
+/// squares, today ringed; in Midnight Oyl's, dots that swell with the day, today circled.
+struct TokenGrid: View {
+    let history: [String: [String: Int]]
+    let accounts: [ClaudeAccount]
+    var now = Date()
+    @StateObject private var pointed = LocalState<GitHubContributions.Day?>(nil)
+    @Environment(\.notchTheme) private var theme
+
+    /// The past year's weeks, a day each, as GitHub's grid's are: its tokens, and how busy it was
+    /// (0 none, then 1 to 4 by quarters of the days that had any).
+    nonisolated static func weeks(of history: [String: [String: Int]], now: Date, calendar: Calendar = .current) -> [[GitHubContributions.Day]] {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        let today = calendar.startOfDay(for: now)
+        let weekday = calendar.component(.weekday, from: today) - 1
+        guard let first = calendar.date(byAdding: .day, value: -weekday - 52 * 7, to: today) else { return [] }
+        let totals = (0..<(53 * 7)).compactMap { offset -> (String, Int, Int)? in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: first), day <= today else { return nil }
+            let date = formatter.string(from: day)
+            return (date, offset, history[date]?.values.reduce(0, +) ?? 0)
+        }
+        let busy = totals.map(\.2).filter { $0 > 0 }.sorted()
+        func level(_ count: Int) -> Int {
+            guard count > 0, !busy.isEmpty else { return 0 }
+            let place = Double(busy.firstIndex { $0 >= count } ?? busy.count - 1) / Double(max(busy.count - 1, 1))
+            return min(1 + Int(place * 4), 4)
+        }
+        var weeks: [[GitHubContributions.Day]] = Array(repeating: [], count: 53)
+        for (date, offset, count) in totals {
+            weeks[offset / 7].append(GitHubContributions.Day(date: date, weekday: offset % 7, count: count, level: level(count)))
+        }
+        return weeks.filter { !$0.isEmpty }
+    }
+
+    /// A day's color: the accounts' mixed as its tokens were.
+    private func color(of date: String) -> Color {
+        guard let shares = history[date], case let total = shares.values.reduce(0, +), total > 0 else { return .white }
+        var red = 0.0, green = 0.0, blue = 0.0
+        for (name, tokens) in shares {
+            let mark = accounts.firstIndex { $0.name == name } ?? 0
+            let rgb = NSColor(ClaudeWindowRow.color(mark, theme: theme)).usingColorSpace(.sRGB) ?? .white
+            let weight = Double(tokens) / Double(total)
+            red += Double(rgb.redComponent) * weight
+            green += Double(rgb.greenComponent) * weight
+            blue += Double(rgb.blueComponent) * weight
+        }
+        return Color(red: red, green: green, blue: blue)
+    }
+
+    var body: some View {
+        let weeks = Self.weeks(of: history, now: now)
+        let today = weeks.last?.last?.date
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Spacer(minLength: 0)
+                let day = pointed.value
+                Text(ActivityPage.tokens(day?.count ?? weeks.joined().reduce(0) { $0 + $1.count }))
+                    .notchFont(size: 11, weight: .medium, digits: true)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(1)
+                Text(day.map { $0.date == today ? "today" : "on " + GitHubContributions.said($0.date) } ?? "past year")
+                    .notchFont(size: 9.5, weight: .medium)
+                    .foregroundStyle(.white.opacity(0.4))
+                    .lineLimit(1)
+            }
+            .padding(.bottom, 2)
+            .frame(width: 54, alignment: .leading)
+            GeometryReader { geometry in
+                let layout = ContributionLayout(size: geometry.size, weeks: weeks.count)
+                let colors = Dictionary(weeks.joined().filter { $0.count > 0 }.map { ($0.date, color(of: $0.date)) }, uniquingKeysWith: { first, _ in first })
+                ZStack(alignment: .topLeading) {
+                    ForEach(GitHubContributions.months(weeks), id: \.week) { mark in
+                        Text(mark.name)
+                            .notchFont(size: 8, weight: .medium, role: .label)
+                            .foregroundStyle(.white.opacity(theme == .midnight ? 0.45 : 0.38))
+                            .fixedSize()
+                            .offset(x: layout.rect(week: mark.week, weekday: 0).minX, y: -1)
+                    }
+                    Canvas { context, _ in
+                        let midnight = theme == .midnight
+                        for (index, week) in weeks.enumerated() {
+                            for day in week {
+                                let square = layout.rect(week: index, weekday: day.weekday)
+                                let tint = colors[day.date] ?? .white
+                                let strength = [0.08, 0.35, 0.55, 0.78, 1][min(day.level, 4)]
+                                if midnight {
+                                    let reach = square.width / 2 * (day.level == 0 ? 0.3 : 0.45 + 0.15 * Double(day.level))
+                                    let dot = Path(ellipseIn: CGRect(x: square.midX - reach, y: square.midY - reach, width: 2 * reach, height: 2 * reach))
+                                    context.fill(dot, with: .color(day.level == 0 ? Color.white.opacity(0.12) : tint.opacity(strength)))
+                                } else {
+                                    let shape = Path(roundedRect: square, cornerRadius: square.width * 0.24)
+                                    context.fill(shape, with: .color(day.level == 0 ? Color.white.opacity(0.08) : tint.opacity(strength)))
+                                }
+                                if day.date == pointed.value?.date || day.date == today {
+                                    let ring = square.insetBy(dx: -0.6, dy: -0.6)
+                                    let edge = midnight ? Path(ellipseIn: ring) : Path(roundedRect: ring, cornerRadius: ring.width * 0.24)
+                                    context.stroke(edge, with: .color(.white.opacity(day.date == today && day.date != pointed.value?.date ? 0.6 : 1)), lineWidth: 0.8)
+                                }
+                            }
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+                .contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let point): pointed.value = layout.day(at: point, in: weeks)
+                    case .ended: pointed.value = nil
+                    }
+                }
+            }
+        }
+        .frame(height: Layout.githubHeight)
+        .help("Claude Code's tokens each day, both accounts' in their colors (the PC's in personal's): kept from when Oyl first read them, so it fills out over the year")
     }
 }
 

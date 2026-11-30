@@ -102,11 +102,70 @@ final class TokenUsage: ObservableObject {
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.merge() } }
     }
 
-    /// This Mac's, and the other computers' with it.
+    /// This Mac's, and the other computers' with it; and each day's kept (see `history`).
     private func merge() {
         guard var merged = local else { return }
         merged.remote = RemoteUsage.shared.shares()
         if merged != totals { totals = merged }
+        keep(merged)
+    }
+
+    // MARK: Kept days
+
+    /// Each day's tokens (its "2026-11-29"), by account's name ("school", "personal": another
+    /// computer's in its account's), kept past the 30 days Claude Code keeps chats, for the year's
+    /// grid (see `TokenGrid`). Never less than a day's had: Claude Code's cleanup can't shrink it.
+    @Published private(set) var history: [String: [String: Int]] = TokenUsage.loadHistory()
+
+    /// `computed` taken into `kept`: each day's each account's, the more of the two.
+    nonisolated static func merged(_ kept: [String: [String: Int]], with computed: [String: [String: Int]]) -> [String: [String: Int]] {
+        var all = kept
+        for (day, accounts) in computed {
+            var those = all[day] ?? [:]
+            for (account, tokens) in accounts where tokens > (those[account] ?? 0) { those[account] = tokens }
+            all[day] = those
+        }
+        return all
+    }
+
+    /// The days `totals` has, by date, by account's name.
+    nonisolated static func days(of totals: Totals, names: [String: String], now: Date, calendar: Calendar = .current) -> [String: [String: Int]] {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        let today = calendar.startOfDay(for: now)
+        var found: [String: [String: Int]] = [:]
+        func add(_ series: Series, as name: String) {
+            for (index, tokens) in series.daily.enumerated() where tokens > 0 {
+                guard let day = calendar.date(byAdding: .day, value: index - (days - 1), to: today) else { continue }
+                found[formatter.string(from: day), default: [:]][name, default: 0] += tokens
+            }
+        }
+        for (id, series) in totals.accounts { add(series, as: names[id] ?? "school") }
+        for share in totals.remote { add(share.series, as: share.account) }
+        return found
+    }
+
+    private func keep(_ totals: Totals) {
+        let names = Dictionary(ClaudeLimit.shared.accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let next = Self.merged(history, with: Self.days(of: totals, names: names, now: Date()))
+        guard next != history else { return }
+        history = next
+        DispatchQueue.global(qos: .utility).async {
+            guard let data = try? JSONEncoder().encode(next) else { return }
+            try? FileManager.default.createDirectory(at: Self.historyFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: Self.historyFile, options: .atomic)
+        }
+    }
+
+    private nonisolated static var historyFile: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("nott/token-history.json")
+    }
+
+    private nonisolated static func loadHistory() -> [String: [String: Int]] {
+        (try? Data(contentsOf: historyFile)).flatMap { try? JSONDecoder().decode([String: [String: Int]].self, from: $0) } ?? [:]
     }
 
     /// Something that shows it is up (Claude's page, GitHub's): read now and every 30 s while any is.
