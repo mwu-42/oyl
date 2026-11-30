@@ -371,6 +371,24 @@ struct PCSection: View {
                 .foregroundStyle(.white.opacity(0.55))
                 .lineLimit(1)
             Spacer(minLength: 4)
+            // Its screen off, as it next sends (it's the PC's script that does it).
+            if latest != nil, online {
+                let asked = remote.screensOff.contains("PC")
+                Button { remote.turnScreenOff(of: "PC") } label: {
+                    if theme == .midnight {
+                        Text(asked ? "dimming…" : "screen off")
+                            .font(Midnight.italic(12))
+                            .foregroundStyle(Midnight.silver.opacity(0.7))
+                    } else {
+                        Label(asked ? "Turning off…" : "Screen off", systemImage: "moon.fill")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(asked ? 0.45 : 0.75))
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(asked)
+                .help("Turn the PC's screen off (it's done as the PC next sends its stats, within a few seconds while this page is up)")
+            }
             if peer != nil, pc.hasRemote {
                 Button { pc.openRemote() } label: {
                     if theme == .midnight {

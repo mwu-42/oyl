@@ -89,6 +89,8 @@ enum PCLinkTest {
             check(PCSection.gpuSaid(stats.gpu!).hasPrefix("41% · ") && PCSection.gpuSaid(stats.gpu!).hasSuffix("3.0 / 12 GB"), "the card said")
         }
         check(PCSection.ago(4) == "just now" && PCSection.ago(40) == "40 s ago" && PCSection.ago(300) == "5 min ago", "how long since")
+        check(RemoteUsage.answer(watching: true, screenOff: false) == "watching" && RemoteUsage.answer(watching: false, screenOff: true) == "ok screen-off",
+              "what the PC's told: its pace, and its screen off, in those words alone")
 
         guard let folder, let stats = decoded?.1 else { return }
         let latest = RemoteUsage.Latest(stats: stats, at: seen, cpu: (0..<30).map { 0.15 + 0.12 * sin(Double($0) / 2.5) })

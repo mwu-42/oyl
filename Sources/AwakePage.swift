@@ -31,6 +31,23 @@ struct AwakePage: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
+                // Every screen to sleep now, as from a hot corner (keep-awake goes on).
+                Button(action: BuiltInScreen.sleep) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "moon.fill")
+                            .notchSymbol(size: 10, weight: .semibold)
+                        Text("Screen off")
+                            .notchFont(size: 12, weight: .medium)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .notchPill(Color.white.opacity(0.08), text: Color.white.opacity(0.8), bright: false)
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(PressableStyle())
+                .fixedSize()
+                .help("Put the screen to sleep now (the Mac stays awake if it's being kept awake)")
                 if awake.isActive {
                     Button(action: awake.stop) {
                         Text("Stop")

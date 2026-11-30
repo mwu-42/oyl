@@ -7,6 +7,11 @@
 #   Set up:    powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\Downloads\oyl-usage.ps1" -Install
 #   Take out:  powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Oyl\oyl-usage.ps1" -Uninstall
 #   Try it:    ... -DryRun   (writes what it would send to sending.json beside it, and sends nothing)
+#   Screen off: ... -ScreenOff (as the "Screen off" shortcut it puts on the desktop does, and as Oyl
+#              asks from the Mac's PC page)
+#
+# It never wakes the PC or its screen: its task isn't set to wake the computer, and nothing it does
+# counts as you using it. (RustDesk does wake the screen, to show it.)
 #
 # Windows PowerShell 5.1 (as Windows has it). What it's seen is kept in %LOCALAPPDATA%\Oyl, so each
 # time it reads only what's new; each sending carries all 30 days, so a Mac that slept catches up.
@@ -16,6 +21,7 @@ param(
     [switch]$Install,
     [switch]$Uninstall,
     [switch]$DryRun,
+    [switch]$ScreenOff,
     [string]$ProjectsFolder = ''
 )
 
@@ -73,6 +79,19 @@ function Install-OylUsage {
         # Without the cmdlets' leave: Windows' own command.
         schtasks.exe /Create /SC MINUTE /MO 5 /TN $TaskName /TR ('wscript.exe "' + $launcher + '"') /F | Out-Null
     }
+    # A "Screen off" shortcut on the desktop, through a hidden launcher of its own.
+    $offLauncher = Join-Path $Here 'screen-off.vbs'
+    $offCommand = 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $target + '" -ScreenOff'
+    Set-Content -Path $offLauncher -Encoding ASCII -Value ('CreateObject("WScript.Shell").Run "' + $offCommand.Replace('"', '""') + '", 0, False')
+    try {
+        $shell = New-Object -ComObject WScript.Shell
+        $shortcut = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Screen off.lnk'))
+        $shortcut.TargetPath = 'wscript.exe'
+        $shortcut.Arguments = '"' + $offLauncher + '"'
+        $shortcut.IconLocation = 'imageres.dll,-109'
+        $shortcut.Description = "Turn the screen off (Oyl's)"
+        $shortcut.Save()
+    } catch {}
     Write-Host "Set up: it sends every 5 minutes while you're signed in. Sending once now..."
     & $target
     Write-Host "Done. Its log: $LogFile"
@@ -81,6 +100,8 @@ function Install-OylUsage {
 function Uninstall-OylUsage {
     try { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction Stop } catch { schtasks.exe /Delete /TN $TaskName /F 2>$null | Out-Null }
     if (Test-Path $Here) { Remove-Item -Recurse -Force -Path $Here }
+    $shortcut = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Screen off.lnk'
+    if (Test-Path $shortcut) { Remove-Item -Force -Path $shortcut }
     Write-Host 'Taken out: nothing is sent any more, and what it kept is gone.'
 }
 
@@ -242,6 +263,18 @@ function Send-Usage {
     }
 }
 
+# The screen off now, as Windows does it itself after a while idle (a key or the mouse wakes it).
+# Posted, not sent, so a window that's stopped answering can't hold it up.
+function Set-ScreenOff {
+    if (-not ('OylScreen' -as [type])) {
+        Add-Type -TypeDefinition ('using System; using System.Runtime.InteropServices; public static class OylScreen { ' +
+            '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l); }')
+    }
+    # To every window: the system command, "monitor power", 2 (off).
+    [void][OylScreen]::PostMessage([IntPtr]0xFFFF, 0x0112, [IntPtr]0xF170, [IntPtr]2)
+    Write-Log 'Screen turned off'
+}
+
 function Get-Json([string]$Text) { return '"' + $Text.Replace('\', '\\').Replace('"', '\"') + '"' }
 
 # This PC's stats, as JSON: nothing that needs an administrator, and nothing named in Windows'
@@ -306,13 +339,18 @@ function Send-Stats {
         $uri = 'http://' + $OylAddress + ':' + $OylPort + '/stats'
         $answer = Invoke-WebRequest -UseBasicParsing -Method Post -Uri $uri -Headers @{ 'X-Oyl-Code' = $OylCode } `
             -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 10
-        return ([string]$answer.Content).Trim() -eq 'watching'
+        # Its words, and only these: "watching" (sooner), "screen-off" (now). Nothing else is done.
+        $words = @(([string]$answer.Content).Trim().Split(' '))
+        if ($words -contains 'screen-off') { Set-ScreenOff }
+        return ($words -contains 'watching')
     } catch {
         return $false
     }
 }
 
-if ($Uninstall) {
+if ($ScreenOff) {
+    Set-ScreenOff
+} elseif ($Uninstall) {
     Uninstall-OylUsage
 } elseif ($Install) {
     Install-OylUsage

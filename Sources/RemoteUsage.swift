@@ -76,6 +76,20 @@ final class RemoteUsage: ObservableObject {
     }
 
     @Published private(set) var latest: [String: Latest] = [:]
+    /// Computers whose screens are to be turned off, told so as they next send their stats.
+    @Published private(set) var screensOff: Set<String> = []
+
+    /// `device`'s screen turned off, as it next sends its stats (within 5 s while its page is up).
+    func turnScreenOff(of device: String) {
+        screensOff.insert(device)
+        Self.log.notice("\(device, privacy: .public)'s screen to be turned off")
+    }
+
+    /// What a computer's told as it sends its stats: whether to send them sooner ("watching"), and
+    /// whether to turn its screen off ("screen-off"): those words alone, nothing it's to run.
+    nonisolated static func answer(watching: Bool, screenOff: Bool) -> String {
+        ([watching ? "watching" : "ok"] + (screenOff ? ["screen-off"] : [])).joined(separator: " ")
+    }
     /// The Computer page is up: a computer's told to send its stats more often.
     var isWatched = false
 
@@ -176,8 +190,9 @@ final class RemoteUsage: ObservableObject {
             if let cpu = stats.cpu { kept.cpu = Array((kept.cpu + [Double(cpu) / 100]).suffix(30)) }
             latest[name] = kept
             Self.counted.withLock { $0 = Self.rows(stats) }
-            // Told what pace to keep.
-            return .text(200, isWatched ? "watching" : "ok")
+            // Told what pace to keep, and its screen turned off if that's been asked.
+            let off = screensOff.remove(name) != nil
+            return .text(200, Self.answer(watching: isWatched, screenOff: off))
         }
         guard let device = Self.decode(request.body, now: Date()) else { return .text(400, "Couldn't read it") }
         devices[device.name] = device

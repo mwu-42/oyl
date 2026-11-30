@@ -10,8 +10,9 @@ Tailscale, with a code only your Mac knows. On the Mac the usage shows on the us
 bars, striped, with "PC ..." on the personal line; the stats under the Mac's own on the Computer
 page, with whether the PC's up and a button to open it in RustDesk.
 
-Set it up before? Delete the old oyl-usage.ps1 from Downloads first (or Windows names the new one
-"oyl-usage (1).ps1"), then do as below: the same line puts the new one in the old one's place.
+Set it up before? Windows names the newest one "oyl-usage (2).ps1" or so in Downloads, if the old
+ones are still there: use the newest (or delete the old ones first). The same line puts it in the
+old one's place.
 
 To set it up
 ------------
@@ -26,6 +27,16 @@ To set it up
 
 On the Mac, Oyl's settings (Notch section, "Other computers") say when the PC was last heard from.
 If the Mac's firewall asks whether Oyl may accept incoming connections, allow it.
+
+Screen off
+----------
+Setting it up also puts a "Screen off" shortcut on your desktop: double-click it to turn the
+screen off now (a key or the mouse wakes it). Oyl's PC page on the Mac has a Screen off button
+too, done as this PC next sends its stats (within a few seconds while that page is open).
+Nothing this sends wakes the PC or its screen; RustDesk does, to show it.
+
+Some PCs can also turn the screen off with the power button: Control Panel, Power Options,
+"Choose what the power buttons do", "Turn off the display", if your PC offers it.
 
 To check on it
 --------------
