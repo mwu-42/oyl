@@ -53,12 +53,16 @@ enum Spaces {
         if number(space["type"]) == FullscreenSpace.fullscreenType {
             let window = number(space["fs_wid"]).map { "window:\(boot)-\($0)" }
             let pid = number(space["pid"]).map { pid_t($0) }
-            let name = pid.flatMap(appName) ?? "Full Screen"
+            let own = pid.flatMap(appName)
+            // Apps side by side (Split View, or a window tiled into another's): theirs, left to
+            // right ("google + claude"); one app, its own.
+            let tiled = tiledApps(space, appName: appName)
+            let name = tiled.count > 1 ? tiled.joined(separator: " + ") : own.map(called) ?? tiled.first ?? "Full Screen"
             // Two of an app's (two Chrome windows, say) would take each other's names: neither has it.
             let mates = (display["Spaces"] as? [[String: Any]] ?? []).filter {
                 number($0["type"]) == FullscreenSpace.fullscreenType && number($0["pid"]) == number(space["pid"])
             }
-            let app = pid != nil && mates.count == 1 ? "app:" + name.lowercased() : nil
+            let app = own.flatMap { mates.count == 1 && tiled.count <= 1 ? "app:" + $0.lowercased() : nil }
             return CurrentSpace(key: key, window: window, app: app, standard: name.lowercased(), isFullscreen: true, id: id, pid: pid)
         }
         let desktops = (display["Spaces"] as? [[String: Any]] ?? []).filter { number($0["type"]) != FullscreenSpace.fullscreenType }
@@ -68,6 +72,25 @@ enum Spaces {
     }
 
     private static func number(_ value: Any?) -> Int? { (value as? NSNumber)?.intValue }
+
+    /// The apps in a fullscreen Space's tiles, left to right, each once (two windows of one app
+    /// side by side are just its name).
+    private static func tiledApps(_ space: [String: Any], appName: (pid_t) -> String?) -> [String] {
+        let tiles = (space["TileLayoutManager"] as? [String: Any])?["TileSpaces"] as? [[String: Any]] ?? []
+        let ordered = tiles.sorted { x($0) < x($1) }.compactMap { tile in
+            (tile["appName"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? number(tile["pid"]).flatMap { appName(pid_t($0)) }
+        }
+        var seen = Set<String>()
+        return ordered.map(called).filter { seen.insert($0).inserted }
+    }
+
+    private static func x(_ tile: [String: Any]) -> Double {
+        ((tile["TileRect"] as? [String: Any])?["X"] as? NSNumber)?.doubleValue ?? 0
+    }
+
+    /// An app as a Space is named for it: by its name, but Google Chrome as Google.
+    /// shortcut: just Chrome's; add others here if their names read long.
+    static func called(_ app: String) -> String { app == "Google Chrome" ? "Google" : app }
 
     /// Each fullscreen Space made of several (apps put side by side, in Mission Control or by
     /// tiling a window into another's): everything those were kept under, its own key, each of its

@@ -24,6 +24,20 @@ enum MissionGroupsTest {
         check(marks.count == 2 && !marks.contains(where: \.isSplit), "together: one mark each, not split")
         check(MissionMark.marks(frames: frames, groups: [nil, nil]).isEmpty, "the row and the Spaces disagreeing: nothing marked")
         check(MissionMark.marks(frames: Array(frames.prefix(2)), groups: [nil, nil]).isEmpty, "no groups: nothing marked")
+        // A fullscreen Space's name, by default: its app's, or with apps side by side, theirs left to right.
+        func tile(_ app: String, x: Int) -> [String: Any] { ["appName": app, "TileRect": ["X": x, "Y": 0, "Width": 800, "Height": 1107]] }
+        let spacesDisplay: [String: Any] = ["Spaces": [
+            ["ManagedSpaceID": 1, "type": 0, "uuid": "a"],
+            ["ManagedSpaceID": 2, "type": 4, "uuid": "b", "pid": [523, 610], "fs_wid": 77,
+             "TileLayoutManager": ["TileSpaces": [tile("Claude", x: 1012), tile("Google Chrome", x: 0)]]],
+            ["ManagedSpaceID": 3, "type": 4, "uuid": "c", "pid": 901, "fs_wid": 78,
+             "TileLayoutManager": ["TileSpaces": [tile("Code", x: 0), tile("Code", x: 860)]]],
+            ["ManagedSpaceID": 4, "type": 4, "uuid": "d", "pid": 523, "fs_wid": 79,
+             "TileLayoutManager": ["TileSpaces": [tile("Google Chrome", x: 0)]]],
+        ]]
+        let names = Spaces.all(in: spacesDisplay, boot: 1) { $0 == 523 ? "Google Chrome" : $0 == 901 ? "Code" : nil }.spaces.map(\.standard)
+        check(names == ["desktop 1", "google + claude", "code", "google"],
+              "side by side, the apps left to right; one app's two windows, its name; Chrome as Google: \(names)")
         // Leaving Mission Control, so the marks go at once.
         let row = [CGRect(x: 400, y: 30, width: 160, height: 100), CGRect(x: 580, y: 30, width: 160, height: 100)]
         check(MissionGroups.leaves(clickAt: CGPoint(x: 480, y: 80), pressedAt: CGPoint(x: 481, y: 80), row: row), "a click on a desktop in the row leaves it")

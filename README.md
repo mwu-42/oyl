@@ -114,7 +114,7 @@ In Midnight they're moyls: small planets in their Oyls' colors that drift down i
 
 ### The desktop's name
 
-At the top left of the menu bar: the desktop you're on, "desktop 2" as Mission Control numbers them, or a fullscreen app's name, until you rename it.
+At the top left of the menu bar: the desktop you're on, "desktop 2" as Mission Control numbers them, or a fullscreen app's name (with apps side by side in one fullscreen Space, theirs left to right: "google + claude"), until you rename it. The desktops list and Mission Control's names use the same.
 
 - It shows for 3 seconds as you arrive on a desktop, then fades (it stays while the pointer is on it).
 - **Click it to rename** (Return keeps it, Escape doesn't; empty puts its own name back). A fullscreen app's name stays with its window, and with the app itself while it's in just one fullscreen Space.
