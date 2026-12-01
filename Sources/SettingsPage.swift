@@ -246,8 +246,8 @@ struct SettingsPage: View {
                                              if MorningStart.inStep { MorningStart.inStep = false } else { MorningStart.keepApart() }
                                          }))
             }
-            return [SettingGroup(title: "Watching", items: watching), SettingGroup(title: "Sounds", items: sounds),
-                    SettingGroup(title: "Morning start", items: mornings)]
+            return [SettingGroup(title: "Sounds", items: sounds), SettingGroup(title: "Morning start", items: mornings),
+                    SettingGroup(title: "Watching", items: watching)]
         case .hands:
             let gestures = state.gestures
             var items = [
