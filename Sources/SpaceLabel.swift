@@ -109,6 +109,14 @@ struct SpaceNames {
     var defaults = UserDefaults.standard
 
     private var all: [String: String] { defaults.dictionary(forKey: Self.key) as? [String: String] ?? [:] }
+    /// Whether any Space has been named.
+    var isEmpty: Bool { all.isEmpty }
+
+    /// The name `space` has been given, if it's been given one (not its own).
+    func given(_ space: CurrentSpace) -> String? {
+        let name = name(of: space)
+        return name == space.standard ? nil : name
+    }
 
     /// What `space` is called: the name it's been given, or its own.
     func name(of space: CurrentSpace) -> String {

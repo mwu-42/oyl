@@ -70,6 +70,23 @@ enum MissionControlRow {
     }
 }
 
+/// A desktop you've named in Oyl's list, called that in Mission Control's row, over its own name.
+struct MissionName: Identifiable, Equatable {
+    let id: String
+    let name: String
+    /// The desktop's place in the row, in the screen's top-left coordinates.
+    let frame: CGRect
+
+    /// The row's shut (each desktop a name, not yet a picture): its name's covered by Oyl's.
+    var isShut: Bool { frame.height < 44 }
+
+    /// Those of `named` (each desktop's given name, in the row's order, nil for none) along `frames`.
+    nonisolated static func names(frames: [CGRect], named: [(id: String, name: String?)]) -> [MissionName] {
+        guard frames.count == named.count else { return [] }
+        return zip(frames, named).compactMap { frame, desk in desk.name.map { MissionName(id: desk.id, name: $0, frame: frame) } }
+    }
+}
+
 /// A group's run of desktops next to each other in Mission Control's row: what's marked.
 struct MissionMark: Identifiable, Equatable {
     let group: String
@@ -121,6 +138,7 @@ extension MissionMark {
 @MainActor
 final class MissionMarksModel: ObservableObject {
     @Published var marks: [MissionMark] = []
+    @Published var names: [MissionName] = []
     @Published var theme = NotchTheme.standard
     @Published var shown = false
     @Published var size = CGSize(width: 1440, height: 900)
@@ -174,7 +192,8 @@ final class MissionGroups {
     /// Mission Control may be coming (three fingers began up, or the Dock said so): its row looked
     /// for a few seconds, and marked for as long as it's there.
     func expect() {
-        guard Feature.missionControlGroups.isOn, !SpaceGroups().all.isEmpty else { return }
+        guard (Feature.missionControlGroups.isOn && !SpaceGroups().all.isEmpty) || (Feature.missionControlNames.isOn && !SpaceNames().isEmpty)
+        else { return }
         expecting = Date().addingTimeInterval(3)
         if timer == nil { note("looking for its row") }
         start()
@@ -252,7 +271,9 @@ final class MissionGroups {
 
     private func apply(_ rows: [MissionControlRow.Row]) {
         guard !rows.isEmpty else { return }
-        let groups = SpaceGroups().all
+        let groups = Feature.missionControlGroups.isOn ? SpaceGroups().all : []
+        let given = SpaceNames()
+        let naming = Feature.missionControlNames.isOn
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         for screen in NSScreen.screens {
             guard let number = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value else { continue }
@@ -272,23 +293,28 @@ final class MissionGroups {
             let marks = MissionMark.marks(frames: frames, groups: spaces.map { space in
                 SpaceGroups.group(of: space, in: groups).map { (id: $0.id, name: $0.name) }
             })
-            show(marks, on: screen, number: number)
+            let names = MissionName.names(frames: frames, named: spaces.map { (id: $0.key, name: naming ? given.given($0) : nil) })
+            show(marks, names, on: screen, number: number)
         }
     }
 
-    private func show(_ marks: [MissionMark], on screen: NSScreen, number: CGDirectDisplayID) {
+    private func show(_ marks: [MissionMark], _ names: [MissionName], on screen: NSScreen, number: CGDirectDisplayID) {
         let entry = panels[number] ?? makePanel(number)
         entry.model.size = screen.frame.size
         if entry.panel.frame != screen.frame { entry.panel.setFrame(screen.frame, display: false) }
-        if entry.model.marks != marks {
+        if entry.model.marks != marks || entry.model.names != names {
+            let change = {
+                entry.model.marks = marks
+                entry.model.names = names
+            }
             if entry.model.shown {
                 // Following the row as it moves.
-                withAnimation(Self.ease(theme)) { entry.model.marks = marks }
+                withAnimation(Self.ease(theme), change)
             } else {
                 // Coming up: straight where they go, not from where they were last time.
                 var still = Transaction()
                 still.disablesAnimations = true
-                withTransaction(still) { entry.model.marks = marks }
+                withTransaction(still, change)
             }
         }
         if !entry.panel.isVisible {
@@ -347,6 +373,10 @@ struct MissionMarksView: View {
     var body: some View {
         let midnight = model.theme == .midnight
         ZStack(alignment: .topLeading) {
+            ForEach(model.names) { name in
+                MissionNameView(name: name, midnight: midnight)
+                    .position(x: name.frame.midX, y: name.isShut ? name.frame.midY : name.frame.maxY - 13)
+            }
             links(midnight: midnight)
             ForEach(model.marks) { mark in
                 MissionMarkView(mark: mark, midnight: midnight)
@@ -380,6 +410,38 @@ struct MissionMarksView: View {
                     style: StrokeStyle(lineWidth: midnight ? 0.9 : 1.5, lineCap: .round, dash: midnight ? [1, 5] : [5, 4]))
             .shadow(color: midnight ? Midnight.moonlight.opacity(0.3) : .clear, radius: 3)
         }
+    }
+}
+
+/// A desktop's given name in Mission Control's row: shut, over its own name, hiding it; opened out,
+/// along the foot of its picture. In Oyl's look on black; in Midnight's, in italics on night.
+private struct MissionNameView: View {
+    let name: MissionName
+    let midnight: Bool
+
+    private var font: Font { midnight ? Midnight.italic(13) : .system(size: 11.5, weight: .semibold) }
+    private var ground: Color { midnight ? Midnight.ink.opacity(0.94) : Color.black.opacity(0.88) }
+    private var edge: Color { midnight ? Midnight.silver.opacity(0.35) : Color.white.opacity(0.12) }
+    private var glow: Color { midnight ? Midnight.moonlight.opacity(0.3) : Color.black.opacity(0.35) }
+    private var least: CGSize {
+        name.isShut ? CGSize(width: max(name.frame.width - 2, 0), height: max(name.frame.height - 4, 18)) : CGSize(width: 0, height: 20)
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: midnight ? 7 : 6, style: .continuous)
+        let least = self.least
+        return Text(name.name)
+            .font(font)
+            .foregroundStyle(midnight ? Midnight.white : Color.white)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .padding(.horizontal, 8)
+            .frame(minWidth: least.width, minHeight: least.height)
+            .frame(maxWidth: name.isShut ? max(least.width, 40) : max(name.frame.width - 6, 40))
+            .fixedSize(horizontal: !name.isShut, vertical: true)
+            .background(shape.fill(ground))
+            .overlay(shape.strokeBorder(edge, lineWidth: midnight ? 0.6 : 0.5))
+            .shadow(color: glow, radius: midnight ? 5 : 2)
     }
 }
 

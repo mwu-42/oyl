@@ -24,6 +24,11 @@ enum MissionGroupsTest {
         check(marks.count == 2 && !marks.contains(where: \.isSplit), "together: one mark each, not split")
         check(MissionMark.marks(frames: frames, groups: [nil, nil]).isEmpty, "the row and the Spaces disagreeing: nothing marked")
         check(MissionMark.marks(frames: Array(frames.prefix(2)), groups: [nil, nil]).isEmpty, "no groups: nothing marked")
+        let named = MissionName.names(frames: Array(frames.prefix(3)), named: [(id: "a", name: nil), (id: "b", name: "writing"), (id: "c", name: "cs 106b")])
+        check(named.map(\.name) == ["writing", "cs 106b"] && named.first?.frame == frames[1], "only the desktops given names are named, each over its own place")
+        check(MissionName.names(frames: frames, named: [(id: "a", name: "x")]).isEmpty, "the row and the Spaces disagreeing: none named")
+        check(!named[0].isShut && MissionName(id: "s", name: "x", frame: CGRect(x: 0, y: 0, width: 90, height: 24)).isShut,
+              "a picture's opened out; a name-high row's shut")
 
         // Desktops combined into one fullscreen Space: their group done away with, if it took them all.
         let display: [String: Any] = ["Spaces": [
@@ -254,6 +259,16 @@ enum MissionGroupsTest {
             marksModel.shown = true
             marksModel.marks = MissionMark.marks(frames: frames, groups: [nil, school, school, play, nil, school, play])
             let names = ["desktop 1", "writing", "safari", "music", "mail", "notes", "photos"]
+            marksModel.names = MissionName.names(frames: frames, named: [(id: "0", name: nil), (id: "1", name: "Writing"), (id: "2", name: "CS 106B problem set and its long name"),
+                                                                         (id: "3", name: nil), (id: "4", name: "Email"), (id: "5", name: nil), (id: "6", name: nil)])
+            // The row shut, as it is till the pointer's over it: macOS's names, Oyl's over two.
+            let shut = (0..<5).map { CGRect(x: 300 + CGFloat($0) * 110, y: 330, width: 96, height: 24) }
+            let shutModel = MissionMarksModel()
+            shutModel.theme = look
+            shutModel.size = screen
+            shutModel.shown = true
+            shutModel.names = MissionName.names(frames: shut, named: [(id: "0", name: nil), (id: "1", name: "Writing"), (id: "2", name: nil),
+                                                                      (id: "3", name: "CS 106B"), (id: "4", name: nil)])
             let picture = ZStack(alignment: .topLeading) {
                 Color(white: look == .midnight ? 0.16 : 0.32)
                 ForEach(0..<frames.count, id: \.self) { index in
@@ -263,6 +278,11 @@ enum MissionGroupsTest {
                         .position(x: frames[index].midX, y: frames[index].midY)
                 }
                 MissionMarksView(model: marksModel)
+                ForEach(0..<shut.count, id: \.self) { index in
+                    Text(index == 4 ? "Safari" : "Desktop \(index + 1)").font(.system(size: 11)).foregroundStyle(.white)
+                        .position(x: shut[index].midX, y: shut[index].midY)
+                }
+                MissionMarksView(model: shutModel)
             }
             .frame(width: screen.width, height: screen.height)
             let renderer = ImageRenderer(content: picture.transaction { $0.animation = nil; $0.disablesAnimations = true })

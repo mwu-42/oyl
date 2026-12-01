@@ -282,6 +282,7 @@ struct SettingsPage: View {
             var desktops = [
                 feature(.desktopsClock, "Time in the desktops", "The time and the day, over the list of your desktops"),
                 feature(.desktopsKey, "⇧⇧ Desktops", "The right Shift key twice, quickly: your desktops in a list, as four fingers up bring them (whatever macOS does with four fingers); twice again puts it away"),
+                feature(.missionControlNames, "Names in Mission Control", "Over macOS's own Mission Control: each desktop you've named in Oyl's list of them called that, over its own “Desktop 2” (or along the foot of its picture, as the row opens out)"),
                 feature(.missionControlGroups, "Groups in Mission Control", "Over macOS's own Mission Control: each group of your desktops marked under its row, and a group whose desktops aren't next to each other marked split, to drag back together there"),
                 feature(.missionControl, "Out of the way", "Of Mission Control and the desktops"),
                 SettingItem(id: Feature.desktopsView.rawValue, title: "Four fingers up: desktops",
