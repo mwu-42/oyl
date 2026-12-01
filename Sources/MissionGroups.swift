@@ -200,13 +200,10 @@ final class MissionGroups {
     }
 
     init() {
-        // And as you go to another Space (a window tiled into another's, too): Mission Control's
-        // left by then, so they're away.
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                SpaceGroups.tidy()
-                self?.leaving("another desktop")
-            }
+        // And as you go to another Space (a window tiled into another's, too). (Not a sign of
+        // leaving Mission Control: opening it from a fullscreen app changes the Space too.)
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { SpaceGroups.tidy() }
         }
         // The Dock says it's gone only once it's finished going: they go as soon as you leave it
         // instead, by a click, a key or a swipe.
