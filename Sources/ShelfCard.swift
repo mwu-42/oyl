@@ -220,6 +220,7 @@ struct ShelfCard: View {
         if full {
             let files = items.contains { $0.kind != .photo }
             menu.addItem(.separator())
+            menu.addItem(ClosureMenuItem(title: "Quick Look") { shelf.look(items) })
             menu.addItem(ClosureMenuItem(title: many ? "Open \(items.count)" : "Open") { shelf.open(items) })
             menu.addItem(ClosureMenuItem(title: many ? "Copy \(items.count)" : "Copy") { shelf.copy(items) })
             menu.addItem(ClosureMenuItem(title: many ? "AirDrop \(items.count)…" : "AirDrop…") { shelf.airDrop(items) })
@@ -279,7 +280,7 @@ struct ShelfTile: View {
                         .padding(3)
                 }
                 DragHandle(files: dragged, midnight: midnight, hovered: { hover.value = $0 }, pick: { shelf.pick(item, $0) },
-                           isAmongOthers: { shelf.acting(on: item).count > 1 }, open: { shelf.open(item) }, menu: { menu(true) })
+                           isAmongOthers: { shelf.acting(on: item).count > 1 }, open: { shelf.look(shelf.acting(on: item)) }, menu: { menu(true) })
                     .help(item.kind == .photo ? "Drag it out, or ⌘-drag to use it once and take it off the shelf"
                                               : "Drag it out, or ⌘-drag to use it once, then it goes in the Trash")
                 badge

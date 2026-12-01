@@ -256,6 +256,7 @@ The shelf (Recent, the tray button in the Dock) keeps what's new in one row, new
 | Orange | Files Claude Code just wrote or edited (the latest eight, through its hooks) |
 
 - **Drag** a tile into a chat, an email, a folder or onto an app in the Dock. Drop any file on the shelf (or use its +) to keep it there too.
+- **Double-click** a tile (or right-click, Quick Look) for a look in Quick Look; right-click, Open, opens it in its app.
 - **On each tile:** × takes it off the shelf (the file stays); the bin moves the file to the Trash; AirDrop; and **convert**, saved beside the original:
   - pictures ↔ PNG, JPEG, HEIC, TIFF, GIF, BMP, PDF
   - PDF → pictures, or its text → Word, RTF, HTML, plain text
@@ -268,11 +269,15 @@ The shelf (Recent, the tray button in the Dock) keeps what's new in one row, new
 - **Screenshot labels:** each screenshot is labeled with what's in it, read on the Mac (Vision reads its text; Apple's on-device model sums it up where Apple Intelligence is on). Thirty seconds on, the file is renamed to the label, unless it's been dragged somewhere meanwhile.
 - **AirDrop shows up on the shelf**, not in a Finder window (which, over a fullscreen app, would take you to a desktop): the Dock comes up, the shelf opens, and what came is picked out on it. Every other app's Show in Finder is still Finder's.
 
+### Quick Look
+
+A held screenshot, or a shelf tile double-clicked, opens in Quick Look, shown by Oyl itself as the Finder's spacebar shows a file, so no app opens for a look (and no Preview icon comes up in the Dock). It has zoom, Markup, and Open with Preview for when that's wanted. Escape or the spacebar closes it and puts you back in the app you were in; a click elsewhere puts it away.
+
 ### Screenshots held 10 s
 
 (Off to begin with.) Keeps a screenshot's thumbnail up in the bottom right for ten seconds, not macOS's five (macOS's own thumbnail is turned off meanwhile and put back afterwards).
 
-- Drag it where it's wanted, click it to open it, or × to close it. Pointed at, it waits.
+- Drag it where it's wanted, click it for a look in Quick Look, or × to close it. Pointed at, it waits.
 - **Pin** (top right) stops its time, so it stays until you drag it somewhere or close it.
 
 ---

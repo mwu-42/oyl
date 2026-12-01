@@ -765,6 +765,9 @@ final class Shelf: ObservableObject {
         NSWorkspace.shared.open(item.url)
     }
 
+    /// A look at them in Quick Look, in Oyl, with no app opened for it (double-clicking a tile).
+    func look(_ items: [Item]) { QuickLook.shared.show(items.map(\.url)) }
+
     func reveal(_ item: Item) { reveal([item]) }
 
     /// In the Finder, picked out there too (not a copy out of Photos, which is Oyl's own).

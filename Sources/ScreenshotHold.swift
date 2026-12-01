@@ -7,7 +7,7 @@ import SwiftUI
 /// screenshot settings: yours kept, and put back once this is off or Oyl's quit for good), so the
 /// file's saved at once; and Oyl shows its own in the same corner, from the screenshot folder as
 /// each new screenshot lands there. Drag it where it's wanted (into a chat, a terminal for Claude
-/// Code, a folder), click it to open it, close it with its ×; pointed at, it's held till the pointer
+/// Code, a folder), click it for a look in Quick Look, close it with its ×; pointed at, it's held till the pointer
 /// goes, and its pin (top right) keeps it till it's dragged somewhere or closed. In Oyl's look a picture edged in white with a bar under it running down; in Midnight Oyl's,
 /// one with no edge, glowing faintly, a hairline under it running down to a star; each comes in from
 /// the right, and goes the same way. On the Dock's settings, off to begin with.
@@ -205,9 +205,10 @@ final class ScreenshotHold {
         panel.isReleasedWhenClosed = false
         panel.animationBehavior = .none
         model.theme = theme
+        // Clicked: a look at it in Quick Look, in Oyl (not Preview, whose icon came up in the Dock).
         model.open = { [weak self] in
             guard let url = self?.model.url else { return }
-            NSWorkspace.shared.open(url)
+            QuickLook.shared.show([url])
             self?.dismiss()
         }
         model.close = { [weak self] in self?.dismiss() }
