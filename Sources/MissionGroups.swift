@@ -72,7 +72,7 @@ enum MissionControlRow {
 
 /// A desktop you've named in Oyl's list, called that in Mission Control's row, over its own name:
 /// shut, the row's a name to a desktop, covered where it is; opened out, macOS's name is under each
-/// desktop's picture, covered there by a bar as wide as the picture.
+/// desktop's picture, covered there by a bar of the row's own grey as wide as the picture.
 struct MissionName: Identifiable, Equatable {
     let id: String
     let name: String
@@ -389,7 +389,7 @@ struct MissionMarksView: View {
         let midnight = model.theme == .midnight
         ZStack(alignment: .topLeading) {
             ForEach(model.names) { name in
-                MissionNameView(name: name, midnight: midnight)
+                MissionNameView(name: name)
                     .frame(width: name.bar.width, height: name.bar.height)
                     .position(x: name.bar.midX, y: name.bar.midY)
             }
@@ -429,29 +429,29 @@ struct MissionMarksView: View {
     }
 }
 
-/// A desktop's given name in Mission Control's row: shut, over its own name, hiding it; opened out,
-/// along the foot of its picture. In Oyl's look on black; in Midnight's, in italics on night.
+/// A desktop's given name in Mission Control's row, done as macOS does its own so it's seamless:
+/// on the row's own grey, which hides macOS's name under it, in its near-black type, set where its
+/// name's set (under the picture as the row opens out). The same in both looks, being macOS's.
 private struct MissionNameView: View {
     let name: MissionName
-    let midnight: Bool
 
-    private var font: Font { midnight ? Midnight.italic(13) : .system(size: 11.5, weight: .semibold) }
-    // Opaque, so none of macOS's name shows through.
-    private var ground: Color { midnight ? Midnight.ink : Color.black }
-    private var edge: Color { midnight ? Midnight.silver.opacity(0.35) : Color.white.opacity(0.12) }
+    /// Mission Control's row and its names, as a screenshot of it read (in sRGB).
+    /// shortcut: one reading, in light mode; if the row's grey is ever another (dark mode, another
+    /// macOS), read it again.
+    static let ground = Color(red: 0.2925, green: 0.2925, blue: 0.2925)
+    static let ink = Color(white: 0.03)
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: midnight ? 6 : 5, style: .continuous)
-        return Text(name.name)
-            .font(font)
-            .foregroundStyle(midnight ? Midnight.white : Color.white)
+        Text(name.name)
+            .font(.system(size: 12, weight: .regular))
+            .foregroundStyle(Self.ink)
             .lineLimit(1)
             .truncationMode(.tail)
             .padding(.horizontal, 6)
+            // Opened out, macOS's name sits a little under the bar's middle: Oyl's on its line.
+            .padding(.top, name.isShut ? 0 : 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(shape.fill(ground))
-            .overlay(shape.strokeBorder(edge, lineWidth: midnight ? 0.6 : 0.5))
-            .shadow(color: midnight ? Midnight.moonlight.opacity(0.25) : .clear, radius: 4)
+            .background(Self.ground)
     }
 }
 
