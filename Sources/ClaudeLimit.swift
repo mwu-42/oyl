@@ -300,6 +300,14 @@ final class ClaudeLimit: ObservableObject {
         return used + " · resets " + formatter.string(from: resets).replacingOccurrences(of: "\u{202F}", with: " ")
     }
 
+    /// When the week resets, short, for beside its meter: "Tue 1 PM" (with the minutes, if it's not
+    /// on the hour: "Tue 1:30 PM").
+    nonisolated static func weekResets(_ date: Date, calendar: Calendar = .current) -> String {
+        let onTheHour = calendar.component(.minute, from: date) == 0
+        let style = onTheHour ? Date.FormatStyle.dateTime.weekday(.abbreviated).hour() : .dateTime.weekday(.abbreviated).hour().minute()
+        return date.formatted(style).replacingOccurrences(of: "\u{202F}", with: " ")
+    }
+
     /// "77% of your personal account's weekly limit used · resets Tue 1:00 PM", for its meter's hint.
     nonisolated static func describe(_ week: Reading.Week, account: ClaudeAccount? = nil) -> String {
         let whose = account.map { "your \($0.name) account's" } ?? "Claude's"

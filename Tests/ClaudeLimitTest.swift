@@ -48,6 +48,10 @@ enum ClaudeLimitTest {
         check(weekly?.week?.resets == at(25, 13, 0), "the week's reset, in its own time zone")
         check(weekly?.weekIfCurrent(at: at(25, 12, 0)) != nil && weekly?.weekIfCurrent(at: at(25, 14, 0)) == nil, "the week's shown till it resets")
         check(read?.week == nil, "no week's line (school's has none): no week")
+        let tuesday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 13))!
+        check(ClaudeLimit.weekResets(tuesday, calendar: calendar).hasPrefix("Tue") && ClaudeLimit.weekResets(tuesday, calendar: calendar).hasSuffix("1 PM"),
+              "the week's reset, short: \(ClaudeLimit.weekResets(tuesday, calendar: calendar))")
+        check(ClaudeLimit.weekResets(tuesday.addingTimeInterval(30 * 60), calendar: calendar).contains("1:30"), "off the hour, with its minutes")
         if let week = weekly?.week {
             check(ClaudeLimit.describe(week, account: .default).hasPrefix("77% of your \(ClaudeAccount.default.name) account's weekly limit used · resets "),
                   "the week's hint: \(ClaudeLimit.describe(week, account: .default))")
@@ -301,7 +305,8 @@ enum ClaudeLimitTest {
                 ClaudeWindowRow(reading: nil, account: personal, mark: 1, now: now)
             }
             .padding(16)
-            .frame(width: 560, alignment: .leading)
+            // About the usage page's own width (the open notch, with every tab, less its margins).
+            .frame(width: 740, alignment: .leading)
             .background(look == .midnight ? Midnight.ink : Color.black)
             .environment(\.notchTheme, look)
             let renderer = ImageRenderer(content: rows.transaction { $0.animation = nil; $0.disablesAnimations = true })

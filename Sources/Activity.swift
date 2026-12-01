@@ -1424,8 +1424,8 @@ struct ClaudeWindowRow: View {
         }
     }
 
-    /// The week's limit: "week", a short meter (in Midnight, a small moon waxing as it's used) and
-    /// how much, in the account's color, quieter than the window's.
+    /// The week's limit: "week", a short meter (in Midnight, a small moon waxing as it's used), how
+    /// much, and when it resets ("· Tue 1 PM"), in the account's color, quieter than the window's.
     private func weekMeter(_ week: ClaudeLimit.Reading.Week, color: Color) -> some View {
         let fraction = min(max(Double(week.percent) / 100, 0), 1)
         return HStack(spacing: 5) {
@@ -1448,6 +1448,12 @@ struct ClaudeWindowRow: View {
                 .notchFont(size: 11, weight: .medium, digits: true)
                 .foregroundStyle(color.opacity(0.85))
                 .contentTransition(.numericText(value: Double(week.percent)))
+            // When it resets.
+            if let resets = week.resets {
+                Text("· " + ClaudeLimit.weekResets(resets))
+                    .notchFont(size: 10, weight: .medium, digits: true)
+                    .foregroundStyle(color.opacity(0.6))
+            }
         }
         .fixedSize()
     }

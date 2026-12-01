@@ -162,7 +162,7 @@ Claude's usage limits run in 5-hour windows, each starting with your first promp
 ### On Claude's page
 
 - **5-hour row, per account:** a bar filling (a waxing moon in Midnight), the percentage, and when it resets.
-- **Weekly meter:** on the right of the row, for an account whose plan has a weekly limit (`/usage`'s "Current week"; personal's has one, school's doesn't). Point at it for when it resets.
+- **Weekly meter:** on the right of the row, for an account whose plan has a weekly limit (`/usage`'s "Current week"; personal's has one, school's doesn't): how much is used and when it resets ("77% · Tue 1 PM").
 - Right-click the row to show it on the menu bar, start it each morning, or hide it.
 
 ### Two accounts
