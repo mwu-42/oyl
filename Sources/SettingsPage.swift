@@ -244,6 +244,9 @@ struct SettingsPage: View {
                                              MorningStart.shared.objectWillChange.send()
                                              if MorningStart.inStep { MorningStart.inStep = false } else { MorningStart.keepApart() }
                                          }))
+                mornings.append(SettingItem(id: MorningStart.personalFirstKey, title: "⇅ Personal first",
+                                            hint: "On: personal's window starts first each morning and school's two and a half hours after; off, school's first. Switching it swaps the two times",
+                                            isOn: MorningStart.personalFirst, action: MorningStart.switchOrder))
             }
             return [SettingGroup(title: "Sounds", items: sounds), SettingGroup(title: "Morning start", items: mornings),
                     SettingGroup(title: "Watching", items: watching)]

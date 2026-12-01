@@ -715,6 +715,16 @@ struct MorningRow: View {
                 .buttonStyle(.plain)
                 .help(MorningStart.inStep ? "Kept 2½ hours apart: moving one moves the other (click to move them on their own)"
                       : "Moved on their own (click to keep them 2½ hours apart)")
+                Button(action: MorningStart.switchOrder) {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .notchSymbol(size: 9, weight: .semibold)
+                        .foregroundStyle(.white.opacity(0.6))
+                        .frame(width: 18, height: 16)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help((MorningStart.personalFirst ? "Personal's first, school's after" : "School's first, personal's after")
+                      + ": click to swap them, \(MorningStart.personalFirst ? "school" : "personal") first")
             }
             Spacer(minLength: 0)
         }

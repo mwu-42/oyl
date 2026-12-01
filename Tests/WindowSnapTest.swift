@@ -121,6 +121,9 @@ enum MorningStaggerTest {
     static func run() {
         let check = Harness.check
         check(MorningStart.offset(7 * 60, by: MorningStart.stagger) == 9 * 60 + 30, "7:00 and 2½ hours: 9:30")
+        check(MorningStart.partner(of: 7 * 60, goesFirst: true) == 9 * 60 + 30 && MorningStart.partner(of: 9 * 60 + 30, goesFirst: false) == 7 * 60,
+              "the first one moved, the second's 2½ hours after it; the second moved, the first's 2½ hours before")
+        check(MorningStart.partner(of: MorningStart.partner(of: 7 * 60, goesFirst: true), goesFirst: false) == 7 * 60, "there and back again")
         let later = MorningStart.laterTimes(from: 7 * 60)
         check(later.count == 3 && later.first == MorningStart.describe(12 * 60) && later.last == MorningStart.describe(22 * 60),
               "from 7:00, the later windows start at 12, 5 and 10 (not 7 again, nor past 2 AM): \(later)")

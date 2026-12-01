@@ -48,6 +48,23 @@ final class MorningStart: ObservableObject {
         set { UserDefaults.standard.set(newValue, forKey: inStepKey) }
     }
 
+    nonisolated static let personalFirstKey = "morning.personalFirst"
+    /// Personal's window starts first and school's two and a half hours after it (off to begin
+    /// with: school's first).
+    static var personalFirst: Bool {
+        get { UserDefaults.standard.bool(forKey: personalFirstKey) }
+        set { UserDefaults.standard.set(newValue, forKey: personalFirstKey) }
+    }
+
+    /// The other account's time, kept in step with `minutes`: after it if this one goes first,
+    /// before it if it goes second.
+    nonisolated static func partner(of minutes: Int, goesFirst: Bool) -> Int {
+        offset(minutes, by: goesFirst ? stagger : -stagger)
+    }
+
+    /// Whether this account's window is the first of the two.
+    var goesFirst: Bool { account.isDefault != Self.personalFirst }
+
     /// `minutes` moved by `by` minutes round the clock, as a time it can be set to (on a quarter
     /// hour, before 23:45).
     nonisolated static func offset(_ minutes: Int, by: Int) -> Int {
@@ -247,13 +264,25 @@ final class MorningStart: ObservableObject {
     func move(by steps: Int) {
         set(min(max(minutes + steps * 15, 0), 24 * 60 - 15))
         guard Self.inStep, let other = Self.all.first(where: { $0 !== self }) else { return }
-        other.set(Self.offset(minutes, by: account.isDefault ? Self.stagger : -Self.stagger))
+        other.set(Self.partner(of: minutes, goesFirst: goesFirst))
     }
 
     /// Kept in step from now: the second account's put two and a half hours after the first's.
     static func keepApart() {
         inStep = true
-        personal?.set(offset(shared.minutes, by: stagger))
+        guard let personal else { return }
+        if personalFirst { shared.set(offset(personal.minutes, by: stagger)) } else { personal.set(offset(shared.minutes, by: stagger)) }
+    }
+
+    /// The other one first: the two accounts' times swapped, so the one that went second now goes
+    /// first, at the first one's time.
+    static func switchOrder() {
+        guard let personal else { return }
+        shared.objectWillChange.send()
+        personalFirst.toggle()
+        let first = shared.minutes
+        shared.set(personal.minutes)
+        personal.set(first)
     }
 
     private func set(_ minutes: Int) {
