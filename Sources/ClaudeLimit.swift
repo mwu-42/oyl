@@ -22,6 +22,9 @@ final class ClaudeLimit: ObservableObject {
         let at: Date
         /// The week's limit ("Current week (all models)"), if the plan has one and it said.
         var week: Week? = nil
+        /// A window's going. Not, when /usage reports with no session line: none's started since the
+        /// last ended (you've not sent a prompt), so nothing of it's used yet.
+        var going = true
 
         /// The week's limit, how much of it's used and when it resets.
         struct Week: Equatable {
@@ -218,10 +221,21 @@ final class ClaudeLimit: ObservableObject {
     /// "Current session: 87% used · resets Nov 23 at 11:09pm (America/Los_Angeles)": 87, and when.
     /// Nil if it doesn't say.
     /// With it, "Current week (all models): 77% used · resets Dec 2 at 1pm (…)", the week's.
+    /// A usage report with no session line (no window going) reads as none going, 0% used; what
+    /// isn't a usage report at all is nil.
     nonisolated static func parse(_ said: String, now: Date = Date()) -> Reading? {
-        guard let session = used(said, line: sessionLine, now: now) else { return nil }
         let week = used(said, line: weekLine, now: now).map { Reading.Week(percent: $0.percent, resets: $0.resets) }
+        guard let session = used(said, line: sessionLine, now: now) else {
+            guard isReport(said) else { return nil }
+            return Reading(percent: 0, resets: nil, at: now, week: week, going: false)
+        }
         return Reading(percent: session.percent, resets: session.resets, at: now, week: week)
+    }
+
+    /// Whether it's /usage's report (its first line, its week's, or its breakdown), whether or not
+    /// a window's going.
+    nonisolated static func isReport(_ said: String) -> Bool {
+        ["to power your Claude Code usage", "Current week (", "What's contributing to your usage"].contains { said.localizedCaseInsensitiveContains($0) }
     }
 
     /// How much's used and when it resets, on the line `line` finds.
@@ -278,6 +292,7 @@ final class ClaudeLimit: ObservableObject {
 
     /// "87% used · resets 11:09 PM", for the usage page.
     nonisolated static func short(_ reading: Reading) -> String {
+        guard reading.going else { return "no window going · starts with your next prompt" }
         let used = "\(reading.percent)% used"
         guard let resets = reading.resets else { return used }
         let formatter = DateFormatter()
@@ -291,6 +306,7 @@ final class ClaudeLimit: ObservableObject {
     /// `account`'s ("87% of your personal account's 5-hour window used"), if it's one of several.
     nonisolated static func describe(_ reading: Reading, account: ClaudeAccount? = nil) -> String {
         let whose = account.map { "your \($0.name) account's" } ?? "Claude's"
+        guard reading.going else { return "No 5-hour window going (\(whose)): the next starts with your next prompt" }
         let used = "\(reading.percent)% of \(whose) 5-hour window used"
         guard let resets = reading.resets else { return used }
         let formatter = DateFormatter()

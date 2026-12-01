@@ -141,7 +141,7 @@ struct BarLimitView: View {
     static func windows(of accounts: [ClaudeAccount], readings: [String: ClaudeLimit.Reading], now: Date) -> [Window] {
         let several = accounts.count > 1
         return accounts.enumerated().compactMap { index, account in
-            guard let reading = readings[account.id], reading.isCurrent(at: now) else { return nil }
+            guard let reading = readings[account.id], reading.going, reading.isCurrent(at: now) else { return nil }
             return Window(initial: several ? account.initial : nil, mark: index, reading: reading)
         }
     }

@@ -57,6 +57,21 @@ enum ClaudeLimitTest {
                   "the week's hint: \(ClaudeLimit.describe(week, account: .default))")
         }
         check(ClaudeLimit.parse("Weekly: 40% used\n", now: now) == nil, "another window's figure isn't the session's")
+        // No window going (no prompt since the last ended): /usage reports with no session line.
+        let idle = ClaudeLimit.parse("""
+        You are currently using your subscription to power your Claude Code usage
+
+        What's contributing to your usage?
+        Approximate · sessions on this machine only · shares overlap
+        """, now: now)
+        check(idle?.going == false && idle?.percent == 0 && idle?.resets == nil, "a report with no session line: none going, 0% (not a misread, so not asked only hourly)")
+        check(idle.map(ClaudeLimit.short)?.hasPrefix("no window going") == true, "said as none going: \(idle.map(ClaudeLimit.short) ?? "nil")")
+        let idleWeek = ClaudeLimit.parse("""
+        You are currently using your subscription to power your Claude Code usage
+        Current week (all models): 95% used · resets Nov 25 at 1pm (America/Los_Angeles)
+        """, now: now)
+        check(idleWeek?.going == false && idleWeek?.week?.percent == 95, "none going, and the week's still read")
+        check(read?.going == true, "with a session line: going")
         if let read {
             check(ClaudeLimit.describe(read).hasPrefix("87% of Claude's 5-hour window used · resets "), "said on the notch's hint: \(ClaudeLimit.describe(read))")
         }
