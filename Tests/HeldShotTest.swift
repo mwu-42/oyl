@@ -6,6 +6,13 @@ import SwiftUI
 @MainActor
 enum HeldShotTest {
     static func run(render folder: String) {
+        // Where the marks take a click: under each asking app's icon, the bar in the panel's middle.
+        let layout = DockLayout(tiles: 5, firstOther: 5, tile: 44, screenWidth: 1512)
+        let rects = AttentionMarks.rects(asking: ["b", "zz"], ids: ["a", "b", "c", "d", "e"], layout: layout, midX: 756, bottom: 0)
+        Harness.check(rects.count == 1 && abs(rects[0].midX - (756 - layout.size.width / 2 + layout.frames[1].midX)) < 0.5
+                      && rects[0].minY == 0 && rects[0].height == AttentionMark.height,
+                      "one under the second icon, up from the foot (one not in the bar, none)")
+
         let picture = NSImage(size: NSSize(width: 400, height: 260), flipped: false) { rect in
             NSColor.systemTeal.setFill()
             rect.fill()
@@ -53,6 +60,24 @@ enum HeldShotTest {
                 try? NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:])?.write(to: dropURL)
             }
             Harness.check(dropRenderer.cgImage != nil, "\(name): the starts' drop-down drawn")
+
+            // An app asking for you, marked at the foot of the screen: bigger now, and to be clicked.
+            let icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Messages.app")
+            let marks = HStack(alignment: .bottom, spacing: 30) {
+                AttentionMark(glyph: nil, icon: icon, lifted: nil)
+                AttentionMark(glyph: nil, icon: icon, lifted: nil).frame(width: AttentionMark.width, height: AttentionMark.height)
+            }
+            .padding(.horizontal, 30)
+            .padding(.top, 20)
+            .background(look == .midnight ? Midnight.ink : Color(white: 0.35))
+            .environment(\.notchTheme, look)
+            let markRenderer = ImageRenderer(content: marks)
+            markRenderer.scale = 3
+            if let picture = markRenderer.cgImage {
+                try? NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:])?
+                    .write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name)-attention.png"))
+            }
+            Harness.check(markRenderer.cgImage != nil, "\(name): an app's mark drawn")
         }
     }
 }

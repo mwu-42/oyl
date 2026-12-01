@@ -42,8 +42,8 @@ enum AppAttention {
 }
 
 /// A mark for an app asking for you, along the bottom edge under where its icon is in Oyl's Dock,
-/// in place of the macOS Dock's icon bouncing up there: small, there till you go to it, its icon
-/// popping up off it as it starts asking, and now and then after (see `AttentionPop`). In Oyl's
+/// in place of the macOS Dock's icon bouncing up there: there till you go to it (click it to go
+/// there), its icon popping up off it as it starts asking, and now and then after (see `AttentionPop`). In Oyl's
 /// look, a little of the Dock come up out of the edge, black, flared into it, the app's own icon on it; in
 /// Midnight Oyl's, its glyph traced in starlight just over the edge, out of a pool of night,
 /// breathing, with a glint by it.
@@ -54,9 +54,11 @@ struct AttentionMark: View {
     var lifted: AttentionPop.Lift?
     @Environment(\.notchTheme) private var theme
 
-    static let tile: CGFloat = 20
+    static let tile: CGFloat = 30
     /// How tall it stands over the bottom edge.
-    static let height: CGFloat = 26
+    static let height: CGFloat = 38
+    /// How wide it is, its flare and all: what takes a click.
+    static let width: CGFloat = tile + 24
 
     var body: some View {
         if theme == .midnight { traced } else { plain }
@@ -77,11 +79,11 @@ struct AttentionMark: View {
     }
 
     private var plain: some View {
-        let flare: CGFloat = 6
+        let flare: CGFloat = 8
         return picture
-            .modifier(AttentionPop(height: 9, after: 0.3, still: lifted))
-            .padding(.horizontal, 4)
-            .padding(.top, 3)
+            .modifier(AttentionPop(height: 12, after: 0.3, still: lifted))
+            .padding(.horizontal, 6)
+            .padding(.top, 4)
             .frame(height: Self.height, alignment: .top)
             .background {
                 NotchShape(topRadius: flare, bottomRadius: 8)
@@ -101,14 +103,14 @@ struct AttentionMark: View {
             picture
                 .shadow(color: Midnight.moonlight.opacity(0.25 + 0.35 * breath), radius: 2 + 2 * breath)
                 .overlay(alignment: .topTrailing) {
-                    Sparkle(size: 2.5 + 1.2 * twinkle)
+                    Sparkle(size: 3.2 + 1.5 * twinkle)
                         .fill(Midnight.starlight.opacity(0.55 + 0.45 * twinkle))
-                        .frame(width: 8, height: 8)
+                        .frame(width: 10, height: 10)
                         .shadow(color: Midnight.moonlight.opacity(0.7), radius: 2)
-                        .offset(x: 6, y: -5)
+                        .offset(x: 8, y: -6)
                 }
-                .modifier(AttentionPop(height: 8, after: 0.4, still: lifted))
-                .padding(.top, 2)
+                .modifier(AttentionPop(height: 11, after: 0.4, still: lifted))
+                .padding(.top, 3)
                 .frame(height: Self.height, alignment: .top)
                 .background {
                     EllipticalGradient(colors: [Midnight.ink.opacity(0.75), Midnight.ink.opacity(0)], center: .center,

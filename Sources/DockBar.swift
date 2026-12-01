@@ -227,6 +227,12 @@ final class DockController {
             if panel.ignoresMouseEvents == takes { panel.ignoresMouseEvents = !takes }
             return
         }
+        // Over an app's mark (asking for you), the panel takes the click, to go to it; anywhere
+        // else, clicks go through it while it's down.
+        let overMark = model.isMarking && panel.isVisible && !apps.asking.isEmpty
+            && AttentionMarks.rects(asking: apps.asking, ids: DockView.ids(apps), layout: DockLayout(apps: apps, screenWidth: model.screenWidth),
+                                    midX: panel.frame.midX, bottom: panel.frame.minY).contains { $0.contains(location) }
+        if panel.ignoresMouseEvents == overMark { panel.ignoresMouseEvents = !overMark }
         // Reaching the bottom edge under where its icons would be (see `calls`) and staying a moment,
         // as the Dock comes up: mid-drag too, as the Dock does, to be dropped on, but not while
         // you're selecting.
@@ -857,7 +863,7 @@ private struct Arriving: ViewModifier {
 /// Apps asking for you, each marked (see `AttentionMark`) under where its icon is in the bar, while
 /// the bar's down: each coming up out of the edge as it starts asking, on a plain quick ease, in
 /// Midnight Oyl's out of a blur, and going as the bar comes up over it, or once it's gone to.
-private struct AttentionMarks: View {
+struct AttentionMarks: View {
     @ObservedObject var model: DockModel
     @ObservedObject var apps: DockApps
     let layout: DockLayout
@@ -869,17 +875,35 @@ private struct AttentionMarks: View {
             ForEach(apps.asking, id: \.self) { id in
                 if let index = ids.firstIndex(of: id), index < layout.frames.count,
                    let item = apps.apps.first(where: { $0.id == id }) {
-                    AttentionMark(glyph: apps.glyphs[id], icon: apps.icon(for: item))
-                        .modifier(Rising(up: shown))
-                        .position(x: layout.frames[index].midX, y: layout.size.height - AttentionMark.height / 2)
-                        .transition(.modifier(active: Rising(up: false), identity: Rising(up: true)))
+                    // Clicked: to the app, as its icon in the bar would (and so it's gone).
+                    Button { apps.open(item) } label: {
+                        AttentionMark(glyph: apps.glyphs[id], icon: apps.icon(for: item))
+                            .frame(width: AttentionMark.width, height: AttentionMark.height)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressableStyle())
+                    .help("\(item.name) is asking for you: click to go to it")
+                    .modifier(Rising(up: shown))
+                    .position(x: layout.frames[index].midX, y: layout.size.height - AttentionMark.height / 2)
+                    .transition(.modifier(active: Rising(up: false), identity: Rising(up: true)))
+                    .allowsHitTesting(shown)
                 }
             }
         }
         .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
         .animation(.easeOut(duration: 0.25), value: apps.asking)
         .animation(.easeOut(duration: shown ? 0.25 : 0.12), value: shown)
-        .allowsHitTesting(false)
+    }
+
+    /// Where each mark is on the screen, to be clicked: under its icon's place in the bar, which
+    /// sits in the middle of the panel (`midX`), up from the screen's foot (`bottom`).
+    static func rects(asking: [String], ids: [String], layout: DockLayout, midX: CGFloat, bottom: CGFloat) -> [CGRect] {
+        let left = midX - layout.size.width / 2
+        return asking.compactMap { id in
+            guard let index = ids.firstIndex(of: id), index < layout.frames.count else { return nil }
+            let x = left + layout.frames[index].midX
+            return CGRect(x: x - AttentionMark.width / 2, y: bottom, width: AttentionMark.width, height: AttentionMark.height)
+        }
     }
 }
 

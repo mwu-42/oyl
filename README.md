@@ -243,7 +243,7 @@ Oyl's own Dock along the bottom of the screen, in the notch's look (in Midnight,
 - **Click** an app to open or switch to it. **Right-click** to hide, quit or show it in Finder. **⌘-click** for a new window. **⌥-click** to quit (after confirming over its icon).
 - **Drag** an icon along to reorder it (the order is Oyl's own; the macOS Dock's is left alone).
 - **Keep the macOS Dock down:** while Oyl's Dock is on, the macOS Dock never comes up (your own setting comes back once Oyl's is off or Oyl quits).
-- **Apps asking for you:** instead of bouncing, an app wanting attention (a message, a finished download) gets a small mark at the bottom edge under its icon, until you go to it.
+- **Apps asking for you:** instead of bouncing, an app wanting attention (a message, a finished download) gets a mark at the bottom edge under its icon, its icon on it, until you go to it. Click the mark to go there.
 
 ### The shelf
 
