@@ -1399,11 +1399,18 @@ struct ClaudeWindowRow: View {
                     .contentTransition(.numericText(value: Double(reading?.percent ?? 0)))
             }
             .lineLimit(1)
+            // The week's limit, on the right, if the plan has one.
+            if let week = self.reading?.weekIfCurrent(at: now) {
+                Spacer(minLength: 8)
+                weekMeter(week, color: color)
+                    .help(ClaudeLimit.describe(week, account: account))
+            }
         }
         .frame(height: 16)
         .animation(theme == .midnight ? .timingCurve(0.45, 0, 0.25, 1, duration: 1.2) : .easeOut(duration: 0.3), value: reading?.percent)
         .help(reading.map { ClaudeLimit.describe($0, account: account) }
               ?? "\(account.map { "Your \($0.name) account's" } ?? "Claude's") 5-hour limit window, as Claude Code's /usage says")
+        .animation(theme == .midnight ? .timingCurve(0.45, 0, 0.25, 1, duration: 1.2) : .easeOut(duration: 0.3), value: self.reading?.week?.percent)
         // Right-click: where else it shows, and starting it early.
         .contentShape(Rectangle())
         .settingsMenu(.notch) {
@@ -1417,6 +1424,33 @@ struct ClaudeWindowRow: View {
         }
     }
 
+    /// The week's limit: "week", a short meter (in Midnight, a small moon waxing as it's used) and
+    /// how much, in the account's color, quieter than the window's.
+    private func weekMeter(_ week: ClaudeLimit.Reading.Week, color: Color) -> some View {
+        let fraction = min(max(Double(week.percent) / 100, 0), 1)
+        return HStack(spacing: 5) {
+            Text("week")
+                .notchFont(size: 10, weight: .medium)
+                .foregroundStyle(.white.opacity(0.45))
+            if theme == .midnight {
+                WaxingMoon(fraction: fraction)
+                    .fill(color.opacity(0.75))
+                    .background(Circle().strokeBorder(color.opacity(0.3), lineWidth: 0.75))
+                    .frame(width: 10, height: 10)
+            } else {
+                ZStack(alignment: .leading) {
+                    Capsule().fill(color.opacity(0.18))
+                    Capsule().fill(color.opacity(0.8)).frame(width: 40 * fraction)
+                }
+                .frame(width: 40, height: 4)
+            }
+            Text("\(week.percent)%")
+                .notchFont(size: 11, weight: .medium, digits: true)
+                .foregroundStyle(color.opacity(0.85))
+                .contentTransition(.numericText(value: Double(week.percent)))
+        }
+        .fixedSize()
+    }
 }
 
 /// Your commits today, hour by hour (see `CommitTimeline`), as Claude's tokens are above it: the

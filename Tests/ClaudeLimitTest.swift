@@ -39,6 +39,19 @@ enum ClaudeLimitTest {
                                 now: calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 23))!)?.resets
               == calendar.date(from: DateComponents(year: 2027, month: 1, day: 2, hour: 1)), "over the limit, and a reset in the new year")
         check(ClaudeLimit.parse("Hello! How can I help you today?", now: now) == nil, "not a usage report: nothing")
+        // The week's limit, on its own line under the session's (a personal plan's has one).
+        let weekly = ClaudeLimit.parse("""
+        Current session: 65% used · resets Nov 23 at 9:30pm (America/Los_Angeles)
+        Current week (all models): 77% used · resets Nov 25 at 1pm (America/Los_Angeles)
+        """, now: at(23, 18, 0))
+        check(weekly?.percent == 65 && weekly?.week?.percent == 77, "the session's and the week's, each its own: \(weekly?.percent ?? -1), \(weekly?.week?.percent ?? -1)")
+        check(weekly?.week?.resets == at(25, 13, 0), "the week's reset, in its own time zone")
+        check(weekly?.weekIfCurrent(at: at(25, 12, 0)) != nil && weekly?.weekIfCurrent(at: at(25, 14, 0)) == nil, "the week's shown till it resets")
+        check(read?.week == nil, "no week's line (school's has none): no week")
+        if let week = weekly?.week {
+            check(ClaudeLimit.describe(week, account: .default).hasPrefix("77% of your \(ClaudeAccount.default.name) account's weekly limit used · resets "),
+                  "the week's hint: \(ClaudeLimit.describe(week, account: .default))")
+        }
         check(ClaudeLimit.parse("Weekly: 40% used\n", now: now) == nil, "another window's figure isn't the session's")
         if let read {
             check(ClaudeLimit.describe(read).hasPrefix("87% of Claude's 5-hour window used · resets "), "said on the notch's hint: \(ClaudeLimit.describe(read))")
@@ -283,11 +296,12 @@ enum ClaudeLimitTest {
                 ClaudeWindowRow(reading: nil, now: now)
                 Divider()
                 ClaudeWindowRow(reading: used5, account: .default, mark: 0, now: now)
-                ClaudeWindowRow(reading: ClaudeLimit.Reading(percent: 64, resets: at(24, 3, 39), at: now), account: personal, mark: 1, now: now)
+                ClaudeWindowRow(reading: ClaudeLimit.Reading(percent: 64, resets: at(24, 3, 39), at: now,
+                                                             week: .init(percent: 77, resets: at(26, 13, 0))), account: personal, mark: 1, now: now)
                 ClaudeWindowRow(reading: nil, account: personal, mark: 1, now: now)
             }
             .padding(16)
-            .frame(width: 420, alignment: .leading)
+            .frame(width: 560, alignment: .leading)
             .background(look == .midnight ? Midnight.ink : Color.black)
             .environment(\.notchTheme, look)
             let renderer = ImageRenderer(content: rows.transaction { $0.animation = nil; $0.disablesAnimations = true })

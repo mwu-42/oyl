@@ -20,6 +20,20 @@ final class ClaudeLimit: ObservableObject {
         let resets: Date?
         /// When it was read.
         let at: Date
+        /// The week's limit ("Current week (all models)"), if the plan has one and it said.
+        var week: Week? = nil
+
+        /// The week's limit, how much of it's used and when it resets.
+        struct Week: Equatable {
+            let percent: Int
+            let resets: Date?
+        }
+
+        /// The week's, while it's not past its reset.
+        func weekIfCurrent(at now: Date) -> Week? {
+            guard let week else { return nil }
+            return week.resets.map { $0 > now } ?? true ? week : nil
+        }
 
         /// Still the window's: not past its reset.
         func isCurrent(at now: Date) -> Bool { resets.map { $0 > now } ?? (now.timeIntervalSince(at) < 5 * 3600) }
@@ -203,9 +217,17 @@ final class ClaudeLimit: ObservableObject {
 
     /// "Current session: 87% used · resets Nov 23 at 11:09pm (America/Los_Angeles)": 87, and when.
     /// Nil if it doesn't say.
+    /// With it, "Current week (all models): 77% used · resets Dec 2 at 1pm (…)", the week's.
     nonisolated static func parse(_ said: String, now: Date = Date()) -> Reading? {
+        guard let session = used(said, line: sessionLine, now: now) else { return nil }
+        let week = used(said, line: weekLine, now: now).map { Reading.Week(percent: $0.percent, resets: $0.resets) }
+        return Reading(percent: session.percent, resets: session.resets, at: now, week: week)
+    }
+
+    /// How much's used and when it resets, on the line `line` finds.
+    private nonisolated static func used(_ said: String, line: NSRegularExpression, now: Date) -> (percent: Int, resets: Date?)? {
         let ns = said as NSString
-        guard let match = sessionLine.firstMatch(in: said, range: NSRange(location: 0, length: ns.length)),
+        guard let match = line.firstMatch(in: said, range: NSRange(location: 0, length: ns.length)),
               let percent = Int(ns.substring(with: match.range(at: 1))) else { return nil }
         func part(_ index: Int) -> String? {
             let range = match.range(at: index)
@@ -213,12 +235,18 @@ final class ClaudeLimit: ObservableObject {
         }
         let zone = part(4).flatMap(TimeZone.init(identifier:)) ?? .current
         let resets = part(3).flatMap { resetDate(day: part(2), time: $0, zone: zone, now: now) }
-        return Reading(percent: percent, resets: resets, at: now)
+        return (percent, resets)
     }
 
-    private nonisolated static let sessionLine = try! NSRegularExpression(
-        pattern: #"Current session:\s*(\d{1,3})\s*%\s*used(?:[^\n]*?resets\s+(?:([A-Z][a-z]{2,8}\.?\s+\d{1,2})\s+at\s+)?(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)(?:\s*\(([^)\n]+)\))?)?"#,
-        options: [.caseInsensitive])
+    /// The line's "87% used · resets Nov 23 at 11:09pm (America/Los_Angeles)", after `label`.
+    private nonisolated static func usedLine(_ label: String) -> NSRegularExpression {
+        try! NSRegularExpression(
+            pattern: label + #"\s*(\d{1,3})\s*%\s*used(?:[^\n]*?resets\s+(?:([A-Z][a-z]{2,8}\.?\s+\d{1,2})\s+at\s+)?(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)(?:\s*\(([^)\n]+)\))?)?"#,
+            options: [.caseInsensitive])
+    }
+
+    private nonisolated static let sessionLine = usedLine("Current session:")
+    private nonisolated static let weekLine = usedLine(#"Current week \(all models\):"#)
 
     /// "Nov 23" and "11:09pm" (or just the time, today's or else tomorrow's) in `zone`.
     nonisolated static func resetDate(day: String?, time: String, zone: TimeZone, now: Date) -> Date? {
@@ -270,5 +298,13 @@ final class ClaudeLimit: ObservableObject {
         formatter.dateStyle = Calendar.current.isDate(resets, inSameDayAs: reading.at) ? .none : .short
         formatter.doesRelativeDateFormatting = true
         return used + " · resets " + formatter.string(from: resets).replacingOccurrences(of: "\u{202F}", with: " ")
+    }
+
+    /// "77% of your personal account's weekly limit used · resets Tue 1:00 PM", for its meter's hint.
+    nonisolated static func describe(_ week: Reading.Week, account: ClaudeAccount? = nil) -> String {
+        let whose = account.map { "your \($0.name) account's" } ?? "Claude's"
+        let used = "\(week.percent)% of \(whose) weekly limit used"
+        guard let resets = week.resets else { return used }
+        return used + " · resets " + resets.formatted(.dateTime.weekday(.abbreviated).hour().minute()).replacingOccurrences(of: "\u{202F}", with: " ")
     }
 }
