@@ -78,8 +78,8 @@ enum Feature: String, CaseIterable, Sendable {
     case commitTimeline
     /// Your desktops' groups marked over macOS's Mission Control (see `MissionGroups`).
     case missionControlGroups
-    /// Over macOS's Mission Control, each desktop you've named in Oyl's list called that, over its
-    /// own "Desktop 2" (see `MissionName`).
+    /// Over macOS's Mission Control, each desktop called as Oyl's list calls it, over macOS's own
+    /// "Desktop 2" (see `MissionName`).
     case missionControlNames
     /// A sound when a Claude's done, or waiting for you (see `AgentChimes`).
     case agentSounds

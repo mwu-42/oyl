@@ -70,7 +70,7 @@ enum MissionControlRow {
     }
 }
 
-/// A desktop you've named in Oyl's list, called that in Mission Control's row, over its own name:
+/// A desktop called in Mission Control's row as Oyl's list calls it, over macOS's own name:
 /// shut, the row's a name to a desktop, covered where it is; opened out, macOS's name is under each
 /// desktop's picture, covered there by a bar of the row's own grey as wide as the picture.
 struct MissionName: Identifiable, Equatable {
@@ -253,8 +253,7 @@ final class MissionGroups {
     /// Mission Control may be coming (three fingers began up, or the Dock said so): its row looked
     /// for a few seconds, and marked for as long as it's there.
     func expect() {
-        guard (Feature.missionControlGroups.isOn && !SpaceGroups().all.isEmpty) || (Feature.missionControlNames.isOn && !SpaceNames().isEmpty)
-        else { return }
+        guard (Feature.missionControlGroups.isOn && !SpaceGroups().all.isEmpty) || Feature.missionControlNames.isOn else { return }
         expecting = Date().addingTimeInterval(3)
         if timer == nil { note("looking for its row") }
         start()
@@ -353,7 +352,9 @@ final class MissionGroups {
             let marks = MissionMark.marks(frames: frames, groups: spaces.map { space in
                 SpaceGroups.group(of: space, in: groups).map { (id: $0.id, name: $0.name) }
             })
-            let names = MissionName.names(frames: frames, named: spaces.map { (id: $0.key, name: naming ? given.given($0) : nil) })
+            // Every desktop as Oyl's list calls it (given a name or not), so they're all alike: one
+            // left with macOS's own name (a fullscreen app's, say) was in its darker type.
+            let names = MissionName.names(frames: frames, named: spaces.map { (id: $0.key, name: naming ? given.name(of: $0) : nil) })
             show(marks, names, on: screen, number: number)
         }
     }
