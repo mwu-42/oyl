@@ -29,6 +29,7 @@ enum MissionGroupsTest {
         check(MissionName.names(frames: frames, named: [(id: "a", name: "x")]).isEmpty, "the row and the Spaces disagreeing: none named")
         check(!named[0].isShut && MissionName(id: "s", name: "x", frame: CGRect(x: 0, y: 0, width: 90, height: 24)).isShut,
               "a picture's opened out; a name-high row's shut")
+        check(named[0].bar.minY > frames[1].maxY && named[0].bar.width == frames[1].width, "opened out, the bar's under the picture, as wide as it")
 
         // Desktops combined into one fullscreen Space: their group done away with, if it took them all.
         let display: [String: Any] = ["Spaces": [
@@ -273,13 +274,15 @@ enum MissionGroupsTest {
                 Color(white: look == .midnight ? 0.16 : 0.32)
                 ForEach(0..<frames.count, id: \.self) { index in
                     RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.55))
-                        .overlay(Text(names[index]).font(.system(size: 11)).foregroundStyle(.white).padding(4), alignment: .bottom)
                         .frame(width: frames[index].width, height: frames[index].height)
                         .position(x: frames[index].midX, y: frames[index].midY)
+                    // macOS's own name, under its picture.
+                    Text(names[index] + " (macOS)").font(.system(size: 12, weight: .medium)).foregroundStyle(.yellow)
+                        .position(x: frames[index].midX, y: frames[index].maxY + 10)
                 }
                 MissionMarksView(model: marksModel)
                 ForEach(0..<shut.count, id: \.self) { index in
-                    Text(index == 4 ? "Safari" : "Desktop \(index + 1)").font(.system(size: 11)).foregroundStyle(.white)
+                    Text(index == 4 ? "Safari" : "Desktop \(index + 1)").font(.system(size: 12, weight: .medium)).foregroundStyle(.yellow)
                         .position(x: shut[index].midX, y: shut[index].midY)
                 }
                 MissionMarksView(model: shutModel)

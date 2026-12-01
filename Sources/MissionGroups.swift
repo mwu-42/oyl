@@ -70,7 +70,9 @@ enum MissionControlRow {
     }
 }
 
-/// A desktop you've named in Oyl's list, called that in Mission Control's row, over its own name.
+/// A desktop you've named in Oyl's list, called that in Mission Control's row, over its own name:
+/// shut, the row's a name to a desktop, covered where it is; opened out, macOS's name is under each
+/// desktop's picture, covered there by a bar as wide as the picture.
 struct MissionName: Identifiable, Equatable {
     let id: String
     let name: String
@@ -79,6 +81,16 @@ struct MissionName: Identifiable, Equatable {
 
     /// The row's shut (each desktop a name, not yet a picture): its name's covered by Oyl's.
     var isShut: Bool { frame.height < 44 }
+
+    /// How tall the bar under an opened-out desktop is, from just under its picture: room for
+    /// macOS's name there and a little over.
+    static let barHeight: CGFloat = 22
+
+    /// Where Oyl's name goes: over the shut row's name, or under the picture, where macOS's is.
+    var bar: CGRect {
+        isShut ? frame.insetBy(dx: -2, dy: 0).union(CGRect(x: frame.midX - 1, y: frame.midY - 10, width: 2, height: 20))
+            : CGRect(x: frame.minX, y: frame.maxY + 1, width: frame.width, height: Self.barHeight)
+    }
 
     /// Those of `named` (each desktop's given name, in the row's order, nil for none) along `frames`.
     nonisolated static func names(frames: [CGRect], named: [(id: String, name: String?)]) -> [MissionName] {
@@ -370,18 +382,22 @@ final class MissionGroups {
 struct MissionMarksView: View {
     @ObservedObject var model: MissionMarksModel
 
+    /// With names under the opened-out row, the groups' marks go under them.
+    private var below: CGFloat { model.names.contains { !$0.isShut } ? MissionName.barHeight + 2 : 0 }
+
     var body: some View {
         let midnight = model.theme == .midnight
         ZStack(alignment: .topLeading) {
             ForEach(model.names) { name in
                 MissionNameView(name: name, midnight: midnight)
-                    .position(x: name.frame.midX, y: name.isShut ? name.frame.midY : name.frame.maxY - 13)
+                    .frame(width: name.bar.width, height: name.bar.height)
+                    .position(x: name.bar.midX, y: name.bar.midY)
             }
             links(midnight: midnight)
             ForEach(model.marks) { mark in
                 MissionMarkView(mark: mark, midnight: midnight)
                     .frame(width: max(mark.frame.width, 60))
-                    .position(x: mark.frame.midX, y: mark.frame.maxY + 18)
+                    .position(x: mark.frame.midX, y: mark.frame.maxY + 18 + below)
             }
         }
         .frame(width: model.size.width, height: model.size.height, alignment: .topLeading)
@@ -399,8 +415,8 @@ struct MissionMarksView: View {
             let parts = (split[group] ?? []).sorted { $0.part < $1.part }
             Path { path in
                 for (from, to) in zip(parts, parts.dropFirst()) {
-                    let start = CGPoint(x: from.frame.midX, y: from.frame.maxY + 6)
-                    let end = CGPoint(x: to.frame.midX, y: to.frame.maxY + 6)
+                    let start = CGPoint(x: from.frame.midX, y: from.frame.maxY + 6 + below)
+                    let end = CGPoint(x: to.frame.midX, y: to.frame.maxY + 6 + below)
                     let dip = max(start.y, end.y) + 34 + min(abs(end.x - start.x) * 0.06, 30)
                     path.move(to: start)
                     path.addCurve(to: end, control1: CGPoint(x: start.x, y: dip), control2: CGPoint(x: end.x, y: dip))
@@ -420,28 +436,22 @@ private struct MissionNameView: View {
     let midnight: Bool
 
     private var font: Font { midnight ? Midnight.italic(13) : .system(size: 11.5, weight: .semibold) }
-    private var ground: Color { midnight ? Midnight.ink.opacity(0.94) : Color.black.opacity(0.88) }
+    // Opaque, so none of macOS's name shows through.
+    private var ground: Color { midnight ? Midnight.ink : Color.black }
     private var edge: Color { midnight ? Midnight.silver.opacity(0.35) : Color.white.opacity(0.12) }
-    private var glow: Color { midnight ? Midnight.moonlight.opacity(0.3) : Color.black.opacity(0.35) }
-    private var least: CGSize {
-        name.isShut ? CGSize(width: max(name.frame.width - 2, 0), height: max(name.frame.height - 4, 18)) : CGSize(width: 0, height: 20)
-    }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: midnight ? 7 : 6, style: .continuous)
-        let least = self.least
+        let shape = RoundedRectangle(cornerRadius: midnight ? 6 : 5, style: .continuous)
         return Text(name.name)
             .font(font)
             .foregroundStyle(midnight ? Midnight.white : Color.white)
             .lineLimit(1)
             .truncationMode(.tail)
-            .padding(.horizontal, 8)
-            .frame(minWidth: least.width, minHeight: least.height)
-            .frame(maxWidth: name.isShut ? max(least.width, 40) : max(name.frame.width - 6, 40))
-            .fixedSize(horizontal: !name.isShut, vertical: true)
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(shape.fill(ground))
             .overlay(shape.strokeBorder(edge, lineWidth: midnight ? 0.6 : 0.5))
-            .shadow(color: glow, radius: midnight ? 5 : 2)
+            .shadow(color: midnight ? Midnight.moonlight.opacity(0.25) : .clear, radius: 4)
     }
 }
 
