@@ -182,6 +182,8 @@ final class MissionGroups {
     private var rowFrames: [CGRect] = []
     private var pressedAt: CGPoint?
     private var monitors: [Any] = []
+    /// Clicks, heard as they're made (a global monitor isn't told of clicks in Mission Control).
+    private var clickTap: CFMachPort?
 
     var theme = NotchTheme.standard {
         didSet { for entry in panels.values { entry.model.theme = theme } }
@@ -207,9 +209,11 @@ final class MissionGroups {
         }
         // The Dock says it's gone only once it's finished going: they go as soon as you leave it
         // instead, by a click, a key or a swipe.
-        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp], handler: { [weak self] event in
+        if !tapClicks(), let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp], handler: { [weak self] event in
             let down = event.type == .leftMouseDown
-            MainActor.assumeIsolated { self?.clicked(down: down) }
+            let location = NSEvent.mouseLocation
+            let point = CGPoint(x: location.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - location.y)
+            MainActor.assumeIsolated { self?.clicked(down: down, at: point) }
         }) { monitors.append(monitor) }
         if let monitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: { [weak self] event in
             let code = Int(event.keyCode), control = event.modifierFlags.contains(.control)
@@ -232,14 +236,45 @@ final class MissionGroups {
         return point.y > bottom + 30 || row.contains { $0.contains(point) }
     }
 
-    private func clicked(down: Bool) {
+    /// A listen-only tap of clicks (it holds nothing up): with Accessibility, as Oyl's keys have.
+    /// Whether it's made.
+    private func tapClicks() -> Bool {
+        guard AXIsProcessTrusted() else { return false }
+        let mask = CGEventMask(1 << CGEventType.leftMouseDown.rawValue) | CGEventMask(1 << CGEventType.leftMouseUp.rawValue)
+        let heard: CGEventTapCallBack = { _, type, event, context in
+            guard let context else { return Unmanaged.passUnretained(event) }
+            let groups = Unmanaged<MissionGroups>.fromOpaque(context).takeUnretainedValue()
+            let point = event.location
+            MainActor.assumeIsolated { groups.heard(type, at: point) }
+            return Unmanaged.passUnretained(event)
+        }
+        guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly, eventsOfInterest: mask,
+                                          callback: heard, userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return false }
+        CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, tap, 0), .commonModes)
+        clickTap = tap
+        note("clicks heard by an event tap")
+        return true
+    }
+
+    private func heard(_ type: CGEventType, at point: CGPoint) {
+        switch type {
+        case .tapDisabledByTimeout, .tapDisabledByUserInput:
+            if let clickTap { CGEvent.tapEnable(tap: clickTap, enable: true) }
+        case .leftMouseDown: clicked(down: true, at: point)
+        case .leftMouseUp: clicked(down: false, at: point)
+        default: break
+        }
+    }
+
+    /// `point` in the window server's points (from the main screen's top left).
+    private func clicked(down: Bool, at point: CGPoint) {
         guard timer != nil else { return }
-        let location = NSEvent.mouseLocation
-        let point = CGPoint(x: location.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - location.y)
         if down {
             pressedAt = point
         } else if Self.leaves(clickAt: point, pressedAt: pressedAt, row: rowFrames) {
             leaving("a click")
+        } else {
+            note("a click that stays (a drag, or the row's + or a gap)")
         }
     }
 
