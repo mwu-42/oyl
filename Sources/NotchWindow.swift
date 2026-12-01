@@ -659,12 +659,7 @@ enum FullscreenSpace {
 
     /// Under a millisecond after the first call.
     static func isShowing(on screen: NSScreen) -> Bool {
-        isShowing(display: uuid(of: screen))
-    }
-
-    /// The same, of a display by its UUID (`uuid(of:)`), from any thread.
-    static func isShowing(display uuid: String?) -> Bool {
-        let current = display(uuid: uuid)?["Current Space"] as? [String: Any]
+        let current = display(for: screen)?["Current Space"] as? [String: Any]
         return current?["type"] as? Int == fullscreenType
     }
 
@@ -716,8 +711,6 @@ final class NotchController {
     private var shiftHold: HoldWatcher?
     private var optionHold: HoldWatcher?
     private var keyTap: KeyTap?
-    /// The notch's screen and its display's UUID, for `TopGuard` to ask whether it's fullscreen.
-    private var guardDisplay: (screen: NSScreen, uuid: String?)?
     private var cameraTaps: TapWatcher?
     private var missionControl: MissionControl?
     /// What's left of Claude's 5-hour window, on the bar beside the notch.
@@ -1092,7 +1085,6 @@ final class NotchController {
         // Control-Option and an arrow: the next song, or the one before, while there's one on.
         // Command-period: the emoji picker, in the app you're in (Oyl's own notch, when it has
         // the keyboard, answers it itself).
-        TopGuard.shared.start()
         keyTap = KeyTap(skip: { [weak self] forward in
             // (Not a tap of control and option, for the camera.)
             self?.cameraTaps?.interrupt()
@@ -1373,27 +1365,6 @@ final class NotchController {
         if state.inFullscreen != fullscreen { state.inFullscreen = fullscreen }
     }
 
-    /// Where `TopGuard` keeps the pointer off the top (over the closed notch, on its screen), kept
-    /// up to date as the pointer moves; and without its tap (no Accessibility), the pointer nudged
-    /// down here instead, after the move (which may be too late for macOS's menu bar).
-    private func guardTop(_ location: NSPoint) {
-        guard Feature.notchTopGuard.isOn, let screen, let primary = NSScreen.screens.first else {
-            TopGuard.shared.set(nil)
-            return
-        }
-        let closed = state.size(for: state.closedMode).width + 2 * NotchState.topRadius(state.closedMode)
-        // (The window server's points are from the top left of the main screen.)
-        let top = primary.frame.maxY - screen.frame.maxY
-        if guardDisplay?.screen != screen { guardDisplay = (screen, FullscreenSpace.uuid(of: screen)) }
-        let zone = TopGuard.Zone(minX: state.metrics.centerX - closed / 2, maxX: state.metrics.centerX + closed / 2,
-                                 top: top, display: guardDisplay?.uuid)
-        TopGuard.shared.set(zone)
-        guard !TopGuard.shared.isTapping, NSEvent.pressedMouseButtons == 0,
-              let held = TopGuard.held(CGPoint(x: location.x, y: primary.frame.maxY - location.y), in: zone),
-              FullscreenSpace.isShowing(on: screen) else { return }
-        TopGuard.warp(to: held)
-    }
-
     /// The panel takes the pointer while it's over the notch, except, in a fullscreen app, along
     /// the top band. There the menu bar slides down when the pointer reaches the top, and follows
     /// the pointer to know when to slide back up; if the notch caught it, the bar never saw it
@@ -1419,14 +1390,9 @@ final class NotchController {
     }
 
     private func pointerMoved(released: Bool) {
-        guard !state.isOff, !state.isResting, !state.isViewingDesktops else {
-            // (No notch to reach for meanwhile: the top's left alone.)
-            TopGuard.shared.set(nil)
-            return
-        }
+        guard !state.isOff, !state.isResting, !state.isViewingDesktops else { return }
         let rect = hoverRect()
         let location = NSEvent.mouseLocation
-        guardTop(location)
         walkers.pointerMoved(to: location)
         var inside = rect.contains(location) && (!state.isBlooming || isOverBand(location))
         // Coming in, the pointer has to reach the top half of the closed notch, so passing just

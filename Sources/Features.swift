@@ -95,9 +95,6 @@ enum Feature: String, CaseIterable, Sendable {
     /// Other computers' Claude Code usage, sent over the tailnet, on the usage page's graph (see
     /// `RemoteUsage`): it listens, so it's off to begin with.
     case remoteUsage
-    /// In a fullscreen app, the pointer kept off the very top over the closed notch, so the menu
-    /// bar doesn't slide down as you reach for it (see `NotchController.keepOffTheTop`).
-    case notchTopGuard
 
     var key: String { "feature." + rawValue }
 

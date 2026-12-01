@@ -137,7 +137,6 @@ struct SettingsPage: View {
             ]
             let notch = [
                 feature(.haptics, "Haptics", "A tap of the trackpad as the notch pops and opens"),
-                feature(.notchTopGuard, "Keep the bar up by the notch", "In a fullscreen app, reaching up into the notch doesn't bring the menu bar down: over the notch the pointer stops just short of the very top (nothing of the bar's is there), and the notch opens; beside it, the bar comes down as ever"),
             ]
             return [SettingGroup(title: "Music", items: music), SettingGroup(title: "Pages", items: pages),
                     SettingGroup(title: "Stats", items: stats), SettingGroup(title: "The notch", items: notch)]
