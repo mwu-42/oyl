@@ -177,6 +177,11 @@ final class MissionGroups {
     private var told = false
     /// What was last noted (for the log, which notes each change, not each read).
     private var lastNoted = ""
+    /// The row's desktops last seen, in the window server's points (from the main screen's top
+    /// left): a click on one (or anywhere off the row) leaves Mission Control.
+    private var rowFrames: [CGRect] = []
+    private var pressedAt: CGPoint?
+    private var monitors: [Any] = []
 
     var theme = NotchTheme.standard {
         didSet { for entry in panels.values { entry.model.theme = theme } }
@@ -195,10 +200,57 @@ final class MissionGroups {
     }
 
     init() {
-        // And as you go to another Space (a window tiled into another's, too).
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { SpaceGroups.tidy() }
+        // And as you go to another Space (a window tiled into another's, too): Mission Control's
+        // left by then, so they're away.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                SpaceGroups.tidy()
+                self?.leaving("another desktop")
+            }
         }
+        // The Dock says it's gone only once it's finished going: they go as soon as you leave it
+        // instead, by a click, a key or a swipe.
+        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp], handler: { [weak self] event in
+            let down = event.type == .leftMouseDown
+            MainActor.assumeIsolated { self?.clicked(down: down) }
+        }) { monitors.append(monitor) }
+        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: { [weak self] event in
+            let code = Int(event.keyCode), control = event.modifierFlags.contains(.control)
+            MainActor.assumeIsolated { if Self.leaves(key: code, control: control) { self?.leaving("a key") } }
+        }) { monitors.append(monitor) }
+        Trackpads.shared.threeDown = { [weak self] in self?.leaving("three fingers down") }
+    }
+
+    /// Whether a key leaves Mission Control: Escape, the Mission Control key, or Control and an
+    /// arrow (to another desktop, or out).
+    nonisolated static func leaves(key: Int, control: Bool) -> Bool {
+        key == 53 || key == 160 || (control && (123...126).contains(key))
+    }
+
+    /// Whether a click at `point` leaves Mission Control: anywhere but the row's own strip off its
+    /// desktops (there, its + and the gaps, which don't); a drag doesn't (desktops are dragged about).
+    nonisolated static func leaves(clickAt point: CGPoint, pressedAt: CGPoint?, row: [CGRect]) -> Bool {
+        guard let pressedAt, hypot(point.x - pressedAt.x, point.y - pressedAt.y) < 5 else { return false }
+        guard let bottom = row.map(\.maxY).max() else { return true }
+        return point.y > bottom + 30 || row.contains { $0.contains(point) }
+    }
+
+    private func clicked(down: Bool) {
+        guard timer != nil else { return }
+        let location = NSEvent.mouseLocation
+        let point = CGPoint(x: location.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - location.y)
+        if down {
+            pressedAt = point
+        } else if Self.leaves(clickAt: point, pressedAt: pressedAt, row: rowFrames) {
+            leaving("a click")
+        }
+    }
+
+    /// You're leaving Mission Control: the marks away at once, without waiting for the Dock's word.
+    private func leaving(_ how: String) {
+        guard timer != nil || panels.values.contains(where: { $0.panel.isVisible }) else { return }
+        note("left by \(how): marks away")
+        stop()
     }
 
     /// Mission Control may be coming (three fingers began up, or the Dock said so): its row looked
@@ -232,16 +284,14 @@ final class MissionGroups {
         expecting = nil
         lastSeen = nil
         downs = 0
-        for entry in panels.values { withAnimation(Self.ease(theme)) { entry.model.shown = false } }
+        pressedAt = nil
+        // At once, not faded: Mission Control's already on its way.
         hiding?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.timer == nil else { return }
-                for entry in self.panels.values { entry.panel.orderOut(nil) }
-            }
-        }
-        hiding = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+        hiding = nil
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { for entry in panels.values { entry.model.shown = false } }
+        for entry in panels.values { entry.panel.orderOut(nil) }
     }
 
     private func poll() {
@@ -276,13 +326,14 @@ final class MissionGroups {
 
     /// The marks out of sight, still looking.
     private func hideMarks() {
-        for entry in panels.values where entry.model.shown {
-            withAnimation(Self.ease(theme)) { entry.model.shown = false }
-        }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { for entry in panels.values where entry.model.shown { entry.model.shown = false } }
     }
 
     private func apply(_ rows: [MissionControlRow.Row]) {
         guard !rows.isEmpty else { return }
+        rowFrames = rows.flatMap(\.frames)
         let groups = Feature.missionControlGroups.isOn ? SpaceGroups().all : []
         let given = SpaceNames()
         let naming = Feature.missionControlNames.isOn

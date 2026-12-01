@@ -24,6 +24,15 @@ enum MissionGroupsTest {
         check(marks.count == 2 && !marks.contains(where: \.isSplit), "together: one mark each, not split")
         check(MissionMark.marks(frames: frames, groups: [nil, nil]).isEmpty, "the row and the Spaces disagreeing: nothing marked")
         check(MissionMark.marks(frames: Array(frames.prefix(2)), groups: [nil, nil]).isEmpty, "no groups: nothing marked")
+        // Leaving Mission Control, so the marks go at once.
+        let row = [CGRect(x: 400, y: 30, width: 160, height: 100), CGRect(x: 580, y: 30, width: 160, height: 100)]
+        check(MissionGroups.leaves(clickAt: CGPoint(x: 480, y: 80), pressedAt: CGPoint(x: 481, y: 80), row: row), "a click on a desktop in the row leaves it")
+        check(MissionGroups.leaves(clickAt: CGPoint(x: 700, y: 600), pressedAt: CGPoint(x: 700, y: 600), row: row), "a click on a window (or the desktop) under the row leaves it")
+        check(!MissionGroups.leaves(clickAt: CGPoint(x: 900, y: 80), pressedAt: CGPoint(x: 900, y: 80), row: row), "its + (or a gap in the row) doesn't")
+        check(!MissionGroups.leaves(clickAt: CGPoint(x: 700, y: 80), pressedAt: CGPoint(x: 480, y: 80), row: row), "a desktop dragged along the row doesn't")
+        check(MissionGroups.leaves(key: 53, control: false) && MissionGroups.leaves(key: 160, control: false) && MissionGroups.leaves(key: 124, control: true),
+              "Escape, the Mission Control key, and Control-arrow leave it")
+        check(!MissionGroups.leaves(key: 124, control: false) && !MissionGroups.leaves(key: 0, control: true), "an arrow alone, or another key, doesn't")
         let named = MissionName.names(frames: Array(frames.prefix(3)), named: [(id: "a", name: nil), (id: "b", name: "writing"), (id: "c", name: "cs 106b")])
         check(named.map(\.name) == ["writing", "cs 106b"] && named.first?.frame == frames[1], "only the desktops given names are named, each over its own place")
         check(MissionName.names(frames: frames, named: [(id: "a", name: "x")]).isEmpty, "the row and the Spaces disagreeing: none named")

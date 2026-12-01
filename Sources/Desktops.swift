@@ -119,6 +119,8 @@ final class Trackpads: @unchecked Sendable {
     @MainActor var swiped: (DesktopSwipe) -> Void = { _ in }
     /// Told as three fingers begin up (Mission Control's swipe, which macOS answers itself).
     @MainActor var threeUp: () -> Void = {}
+    /// Told as three fingers begin down (Mission Control's swipe away).
+    @MainActor var threeDown: () -> Void = {}
     /// Told of each three-finger swipe up or down (three down put the desktops' list away).
     @MainActor var swipedThree: (DesktopSwipe) -> Void = { _ in }
 
@@ -237,6 +239,7 @@ final class Trackpads: @unchecked Sendable {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     if threes.contains(.began(up: true)) { Trackpads.shared.threeUp() }
+                    if threes.contains(.began(up: false)) { Trackpads.shared.threeDown() }
                     for swipe in threes { Trackpads.shared.swipedThree(swipe) }
                 }
             }
