@@ -429,17 +429,19 @@ struct MissionMarksView: View {
     }
 }
 
-/// A desktop's given name in Mission Control's row, done as macOS does its own so it's seamless:
-/// on the row's own grey, which hides macOS's name under it, in its near-black type, set where its
-/// name's set (under the picture as the row opens out). The same in both looks, being macOS's.
+/// A desktop's given name in Mission Control's row, seamless with it: on the row's own grey, which
+/// hides macOS's name under it, in white, set where its name's set (under the picture as the row
+/// opens out). The same in both looks, being macOS's row.
 private struct MissionNameView: View {
     let name: MissionName
 
-    /// Mission Control's row and its names, as a screenshot of it read (in sRGB).
+    /// Mission Control's row's grey: 58 of 255 in a screenshot's own pixels, which is what to match
+    /// (Oyl's color comes out in them as it's given; read through the screenshot's profile, the row
+    /// seemed lighter, and the bar came out lighter than the row).
     /// shortcut: one reading, in light mode; if the row's grey is ever another (dark mode, another
     /// macOS), read it again.
-    static let ground = Color(red: 0.2925, green: 0.2925, blue: 0.2925)
-    static let ink = Color(white: 0.03)
+    static let ground = Color(red: 58 / 255, green: 58 / 255, blue: 58 / 255)
+    static let ink = Color.white
 
     var body: some View {
         Text(name.name)

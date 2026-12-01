@@ -272,9 +272,9 @@ enum MissionGroupsTest {
                                                                       (id: "3", name: "CS 106B"), (id: "4", name: nil)])
             let picture = ZStack(alignment: .topLeading) {
                 Color(white: look == .midnight ? 0.16 : 0.32)
-                // Mission Control's row, its grey as a screenshot of it read.
-                Color(red: 0.2925, green: 0.2925, blue: 0.2925).frame(width: screen.width, height: 128)
-                Color(red: 0.2925, green: 0.2925, blue: 0.2925).frame(width: screen.width, height: 40).offset(y: 322)
+                // Mission Control's row, its grey as a screenshot's own pixels have it.
+                Color(red: 58 / 255, green: 58 / 255, blue: 58 / 255).frame(width: screen.width, height: 128)
+                Color(red: 58 / 255, green: 58 / 255, blue: 58 / 255).frame(width: screen.width, height: 40).offset(y: 322)
                 ForEach(0..<frames.count, id: \.self) { index in
                     RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.55))
                         .frame(width: frames[index].width, height: frames[index].height)
