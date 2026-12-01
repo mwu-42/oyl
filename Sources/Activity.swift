@@ -659,6 +659,8 @@ struct ClaudeUsageRows: View {
                     ClaudeWindowRow(reading: limit.readings[account.id], account: several ? account : nil, mark: index)
                 }
                 MorningRow()
+                    // Its times' list drops down over what's under it.
+                    .zIndex(1)
             }
             // The year, a day to a square.
             TokenGrid(history: usage.history, accounts: limit.accounts)
@@ -679,12 +681,15 @@ struct ClaudeUsageRows: View {
 
 /// Under the 5-hour windows: when each account's is started early each morning (see
 /// `MorningStart`), ☀ to turn it on or off, ‹ › to move it a quarter hour, each in its account's
-/// color; with two, ⇄ keeps them two and a half hours apart, as in the settings.
+/// color; with two, ⇄ keeps them two and a half hours apart, as in the settings. Pointed at, an
+/// account's drops down the times its later windows start, each as the last ends, till 2 AM.
 struct MorningRow: View {
     @ObservedObject private var school = MorningStart.shared
     @ObservedObject private var other = MorningStart.personal ?? MorningStart.shared
     @ObservedObject private var features = Features.shared
     @Environment(\.notchTheme) private var theme
+    /// The account whose times are dropped down (pointed at), if any.
+    @StateObject private var pointedAt = LocalState<String?>(nil)
 
     var body: some View {
         let starts = MorningStart.all
@@ -737,6 +742,24 @@ struct MorningRow: View {
                 .fixedSize()
             step("chevron.right") { start.move(by: 1) }
         }
+        .contentShape(Rectangle())
+        .onHover { inside in
+            if inside { pointedAt.value = start.account.id } else if pointedAt.value == start.account.id { pointedAt.value = nil }
+        }
+        .overlay(alignment: .topLeading) {
+            if pointedAt.value == start.account.id {
+                later(start, color: color)
+                    .offset(x: 14, y: 19)
+                    .transition(.opacity.combined(with: .offset(y: -3)))
+                    .allowsHitTesting(false)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: pointedAt.value)
+    }
+
+    /// The times an account's later windows start, one as each ends, from its morning start.
+    private func later(_ start: MorningStart, color: Color) -> some View {
+        LaterStarts(times: MorningStart.laterTimes(from: start.minutes), color: color, chained: features.isOn(start.chainFeature))
     }
 
     private func step(_ symbol: String, action: @escaping () -> Void) -> some View {
@@ -748,6 +771,47 @@ struct MorningRow: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// An account's later 5-hour windows' start times, one as each ends, dropped down under its
+/// morning start (see `MorningRow`): with ↻ off, dimmed, as they'd be.
+struct LaterStarts: View {
+    let times: [String]
+    let color: Color
+    let chained: Bool
+    @Environment(\.notchTheme) private var theme
+
+    var body: some View {
+        let midnight = theme == .midnight
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(chained ? "Then, as each ends" : "With ↻ on, then")
+                .notchFont(size: 9, weight: .semibold)
+                .foregroundStyle(.white.opacity(0.45))
+            ForEach(times, id: \.self) { time in
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.clockwise")
+                        .notchSymbol(size: 8, weight: .bold)
+                        .foregroundStyle(chained ? color : .white.opacity(0.3))
+                    Text(time)
+                        .notchFont(size: 11, weight: .medium, digits: true)
+                        .foregroundStyle(.white.opacity(chained ? 0.85 : 0.45))
+                }
+            }
+            if times.isEmpty {
+                Text("None before 2 AM")
+                    .notchFont(size: 10, weight: .medium)
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+        }
+        .fixedSize()
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: midnight ? 6 : 8, style: .continuous)
+            .fill(midnight ? Midnight.ink.opacity(0.96) : Color(white: 0.11).opacity(0.97)))
+        .overlay(RoundedRectangle(cornerRadius: midnight ? 6 : 8, style: .continuous)
+            .strokeBorder(midnight ? Midnight.silver.opacity(0.4) : Color.white.opacity(0.14), lineWidth: midnight ? 0.6 : 0.75))
+        .shadow(color: .black.opacity(0.5), radius: 8, y: 3)
     }
 }
 

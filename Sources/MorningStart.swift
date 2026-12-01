@@ -178,6 +178,11 @@ final class MorningStart: ObservableObject {
         return Array(stride(from: start, through: end, by: 5 * 60))
     }
 
+    /// The windows started after the morning's, one as each ends, said: ["12:00 PM", "5:00 PM", "10:00 PM"].
+    nonisolated static func laterTimes(from start: Int) -> [String] {
+        chainTimes(from: start).dropFirst().map { describe($0 % (24 * 60)) }
+    }
+
     /// The chain's times, said: "7:00 AM, 12:00 PM, 5:00 PM, 10:00 PM".
     var chainSaid: String { Self.chainTimes(from: minutes).map { Self.describe($0 % (24 * 60)) }.joined(separator: ", ") }
 

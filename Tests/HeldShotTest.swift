@@ -36,6 +36,23 @@ enum HeldShotTest {
             let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name)-heldshot.png")
             try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
             Harness.check(FileManager.default.fileExists(atPath: url.path), "\(name) drawn")
+
+            // The 5-hour starts' drop-down (here for want of a pictures mode of its own).
+            let times = MorningStart.laterTimes(from: 7 * 60)
+            let drop = HStack(alignment: .top, spacing: 16) {
+                LaterStarts(times: times, color: ClaudeWindowRow.color(0, theme: look), chained: true)
+                LaterStarts(times: times, color: ClaudeWindowRow.color(1, theme: look), chained: false)
+            }
+            .padding(16)
+            .background(look == .midnight ? Midnight.ink : Color.black)
+            .environment(\.notchTheme, look)
+            let dropRenderer = ImageRenderer(content: drop)
+            dropRenderer.scale = 3
+            if let picture = dropRenderer.cgImage {
+                let dropURL = URL(fileURLWithPath: folder).appendingPathComponent("\(name)-laterstarts.png")
+                try? NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:])?.write(to: dropURL)
+            }
+            Harness.check(dropRenderer.cgImage != nil, "\(name): the starts' drop-down drawn")
         }
     }
 }
