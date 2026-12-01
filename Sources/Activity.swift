@@ -747,7 +747,8 @@ struct MorningRow: View {
             if inside { pointedAt.value = start.account.id } else if pointedAt.value == start.account.id { pointedAt.value = nil }
         }
         .overlay(alignment: .topLeading) {
-            if pointedAt.value == start.account.id {
+            // (None after a start too late in the night: nothing drops down.)
+            if pointedAt.value == start.account.id, !MorningStart.laterTimes(from: start.minutes).isEmpty {
                 later(start, color: color)
                     .offset(x: 14, y: 19)
                     .transition(.opacity.combined(with: .offset(y: -3)))
@@ -775,7 +776,7 @@ struct MorningRow: View {
 }
 
 /// An account's later 5-hour windows' start times, one as each ends, dropped down under its
-/// morning start (see `MorningRow`): with ↻ off, dimmed, as they'd be.
+/// morning start (see `MorningRow`), just the times: with ↻ off, dimmed, as they'd be.
 struct LaterStarts: View {
     let times: [String]
     let color: Color
@@ -785,9 +786,6 @@ struct LaterStarts: View {
     var body: some View {
         let midnight = theme == .midnight
         return VStack(alignment: .leading, spacing: 3) {
-            Text(chained ? "Then, as each ends" : "With ↻ on, then")
-                .notchFont(size: 9, weight: .semibold)
-                .foregroundStyle(.white.opacity(0.45))
             ForEach(times, id: \.self) { time in
                 HStack(spacing: 5) {
                     Image(systemName: "arrow.clockwise")
@@ -797,11 +795,6 @@ struct LaterStarts: View {
                         .notchFont(size: 11, weight: .medium, digits: true)
                         .foregroundStyle(.white.opacity(chained ? 0.85 : 0.45))
                 }
-            }
-            if times.isEmpty {
-                Text("None before 2 AM")
-                    .notchFont(size: 10, weight: .medium)
-                    .foregroundStyle(.white.opacity(0.5))
             }
         }
         .fixedSize()
