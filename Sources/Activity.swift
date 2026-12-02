@@ -1240,7 +1240,7 @@ struct ClaudeGraph: View {
                 // All of what's showing, every account's together (as the lines under it add up to);
                 // not the tallest bar, which it was, and which read as a total that was wrong.
                 let total = sums.reduce(0, +)
-                Text((spent ? ClaudeUsageRows.dollars(total) : ActivityPage.tokens(Int(total.rounded()))) + " in all")
+                Text((spent ? ClaudeUsageRows.dollars(total) : ActivityPage.tokens(Int(total.rounded()))) + " total")
                     .notchFont(size: 9, weight: .medium, digits: true)
                     .foregroundStyle(.white.opacity(0.5))
                     .padding(.leading, 4)

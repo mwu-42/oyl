@@ -73,7 +73,7 @@ Four tabs, grouped in an outline of their own along the tab row.
 - **The graph:** Claude Code's tokens, both accounts' stacked in their colors (a chat copied from one account to the other counted once), or what they'd cost at Anthropic's API prices.
   - Spans: the past 24 hours by the hour, or the last week or month by the day.
   - Swipe across it with two fingers, or click ‹ › at its sides, to go back a span at a time, as far as Claude Code keeps chats (30 days). Every page is drawn to the same scale.
-  - At its top left, all of what's showing, every account's together ("22.8M in all"). Under it, a line per account: tokens, output and cost. Each reply is priced by its model, with cache reads and writes, fast mode and web searches (November 2026 prices). A subscription doesn't charge by the token, so this is what the same use would cost on the API.
+  - At its top left, all of what's showing, every account's together ("22.8M total"). Under it, a line per account: tokens, output and cost. Each reply is priced by its model, with cache reads and writes, fast mode and web searches (November 2026 prices). A subscription doesn't charge by the token, so this is what the same use would cost on the API.
 - **The 5-hour windows and weekly limit:** see [Claude's limits](#claudes-limits).
 - **The year's grid of tokens:** a day to a square, brighter the more, in the accounts' colors mixed as each day's were shared. Oyl keeps the days itself, so it starts with the month Claude Code keeps and fills out over the year.
 
