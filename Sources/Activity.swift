@@ -1026,7 +1026,7 @@ enum ClaudeSpan: String, CaseIterable {
     }
 
     /// The times under page `page`'s bars, each over an even share of them, from its own start:
-    /// "5 PM", "11 PM"…; "Mon"… ("today" last, on the latest); "Oct 28"… (five days to each).
+    /// "5 PM", "11 PM"…; "mon"… ("today" last, on the latest); "Oct 28"… (five days to each).
     func times(now: Date, page: Int = 0, calendar: Calendar = .current) -> [String] {
         let formatter = DateFormatter()
         let first = start(now: now, page: page, calendar: calendar)
@@ -1037,7 +1037,7 @@ enum ClaudeSpan: String, CaseIterable {
         case .week:
             formatter.setLocalizedDateFormatFromTemplate("EEE")
             return (0..<count).map { day in
-                page == 0 && day == count - 1 ? "today" : formatter.string(from: calendar.date(byAdding: .day, value: day, to: first) ?? first)
+                page == 0 && day == count - 1 ? "today" : formatter.string(from: calendar.date(byAdding: .day, value: day, to: first) ?? first).lowercased()
             }
         case .month:
             formatter.setLocalizedDateFormatFromTemplate("MMMd")
@@ -1237,12 +1237,15 @@ struct ClaudeGraph: View {
                     .foregroundStyle(.white.opacity(0.45))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if peak > 0 {
-                // The tallest of any page, at the top.
-                Text(spent ? ClaudeUsageRows.dollars(peak) : ActivityPage.tokens(Int(peak)))
+                // All of what's showing, every account's together (as the lines under it add up to);
+                // not the tallest bar, which it was, and which read as a total that was wrong.
+                let total = sums.reduce(0, +)
+                Text((spent ? ClaudeUsageRows.dollars(total) : ActivityPage.tokens(Int(total.rounded()))) + " in all")
                     .notchFont(size: 9, weight: .medium, digits: true)
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(.white.opacity(0.5))
                     .padding(.leading, 4)
                     .padding(.top, 2)
+                    .help("Every account's together, over the bars showing (each one's is on its line under the graph)")
             }
             // Gone back: which span it is.
             if let range = span.range(now: now, page: page) {
