@@ -151,6 +151,11 @@ extension MissionMark {
 final class MissionMarksModel: ObservableObject {
     @Published var marks: [MissionMark] = []
     @Published var names: [MissionName] = []
+    /// The desktop being renamed, by its key, and what's typed.
+    @Published var editing: String?
+    @Published var draft = ""
+    var begin: (MissionName) -> Void = { _ in }
+    var finish: (Bool) -> Void = { _ in }
     @Published var theme = NotchTheme.standard
     @Published var shown = false
     @Published var size = CGSize(width: 1440, height: 900)
@@ -184,6 +189,9 @@ final class MissionGroups {
     private var monitors: [Any] = []
     /// Clicks, heard as they're made (a global monitor isn't told of clicks in Mission Control).
     private var clickTap: CFMachPort?
+    /// Each desktop in the row by its key, to rename it by; and the one being renamed, on which display.
+    private var spacesByKey: [String: CurrentSpace] = [:]
+    private var renaming: (space: CurrentSpace, display: CGDirectDisplayID)?
 
     var theme = NotchTheme.standard {
         didSet { for entry in panels.values { entry.model.theme = theme } }
@@ -309,6 +317,8 @@ final class MissionGroups {
     }
 
     private func stop() {
+        // Mission Control left mid-rename: what's typed is kept.
+        if renaming != nil { finishRenaming(keeping: true) }
         if timer != nil { note("done looking") }
         timer?.invalidate()
         timer = nil
@@ -390,7 +400,15 @@ final class MissionGroups {
             // Every desktop as Oyl's list calls it (given a name or not), so they're all alike: one
             // left with macOS's own name (a fullscreen app's, say) was in its darker type.
             let names = MissionName.names(frames: frames, named: spaces.map { (id: $0.key, name: naming ? given.name(of: $0) : nil) })
+            for space in spaces { spacesByKey[space.key] = space }
             show(marks, names, on: screen, number: number)
+            // A name takes a click (to rename it) while the pointer's on it; elsewhere clicks go through.
+            if let entry = panels[number] {
+                let mouse = NSEvent.mouseLocation
+                let point = CGPoint(x: mouse.x - screen.frame.minX, y: screen.frame.maxY - mouse.y)
+                let takes = renaming?.display == number || names.contains { $0.bar.contains(point) }
+                if entry.panel.ignoresMouseEvents == takes { entry.panel.ignoresMouseEvents = !takes }
+            }
         }
     }
 
@@ -424,23 +442,51 @@ final class MissionGroups {
     }
 
     private func makePanel(_ number: CGDirectDisplayID) -> (panel: NSPanel, model: MissionMarksModel) {
-        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        // (Oyl's own panel, which can take the keyboard for a name being typed, but only then.)
+        let panel = NotchPanel()
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)))
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = true
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.animationBehavior = .none
         let model = MissionMarksModel()
         model.theme = theme
+        model.begin = { [weak self] name in self?.startRenaming(name, on: number) }
+        model.finish = { [weak self] keeping in self?.finishRenaming(keeping: keeping) }
         let host = NSHostingView(rootView: MissionMarksView(model: model))
         host.sizingOptions = []
         panel.contentView = host
         panels[number] = (panel, model)
         return (panel, model)
+    }
+
+    // MARK: Renaming, in Mission Control
+
+    /// A desktop's name clicked in the row: typed over, as in the desktops' list.
+    private func startRenaming(_ name: MissionName, on display: CGDirectDisplayID) {
+        guard renaming == nil, let space = spacesByKey[name.id], let entry = panels[display] else { return }
+        renaming = (space, display)
+        entry.model.draft = SpaceNames().name(of: space)
+        entry.model.editing = name.id
+        entry.panel.ignoresMouseEvents = false
+        note("renaming a desktop")
+    }
+
+    /// Done renaming: what's typed kept (Return, or a click away), or not (Escape).
+    private func finishRenaming(keeping: Bool) {
+        guard let renaming, let entry = panels[renaming.display] else {
+            self.renaming = nil
+            return
+        }
+        self.renaming = nil
+        if keeping { SpaceNames().rename(renaming.space, to: entry.model.draft) }
+        entry.model.editing = nil
+        // Typing goes back to where it was.
+        if entry.panel.isKeyWindow {
+            entry.panel.makeFirstResponder(nil)
+            entry.panel.orderOut(nil)
+            entry.panel.orderFrontRegardless()
+        }
+        // Its new name at once, not at the next look at the row.
+        let name = SpaceNames().name(of: renaming.space)
+        entry.model.names = entry.model.names.map { $0.id == renaming.space.key ? MissionName(id: $0.id, name: name, frame: $0.frame) : $0 }
     }
 
     /// Oyl's plain ease; Midnight's drift (quick enough to keep up with the row).
@@ -473,23 +519,25 @@ struct MissionMarksView: View {
         let midnight = model.theme == .midnight
         ZStack(alignment: .topLeading) {
             ForEach(model.names) { name in
-                MissionNameView(name: name)
+                MissionNameView(name: name, model: model)
                     .frame(width: name.bar.width, height: name.bar.height)
                     .position(x: name.bar.midX, y: name.bar.midY)
             }
-            links(midnight: midnight)
-            ForEach(model.marks) { mark in
-                MissionMarkView(mark: mark, midnight: midnight)
-                    .frame(width: max(mark.frame.width, 60))
-                    .position(x: mark.frame.midX, y: mark.frame.maxY + 18 + below)
+            Group {
+                links(midnight: midnight)
+                ForEach(model.marks) { mark in
+                    MissionMarkView(mark: mark, midnight: midnight)
+                        .frame(width: max(mark.frame.width, 60))
+                        .position(x: mark.frame.midX, y: mark.frame.maxY + 18 + below)
+                }
             }
+            .allowsHitTesting(false)
         }
         .frame(width: model.size.width, height: model.size.height, alignment: .topLeading)
         .opacity(model.shown ? 1 : 0)
         .blur(radius: midnight && !model.shown ? 6 : 0)
         .offset(y: model.shown ? 0 : -10)
         .environment(\.notchTheme, model.theme)
-        .allowsHitTesting(false)
     }
 
     /// A split group's parts, linked one to the next under the row.
@@ -518,6 +566,7 @@ struct MissionMarksView: View {
 /// opens out). The same in both looks, being macOS's row.
 private struct MissionNameView: View {
     let name: MissionName
+    @ObservedObject var model: MissionMarksModel
 
     /// Mission Control's row's grey: 58 of 255 in a screenshot's own pixels, which is what to match
     /// (Oyl's color comes out in them as it's given; read through the screenshot's profile, the row
@@ -528,16 +577,30 @@ private struct MissionNameView: View {
     static let ink = Color.white
 
     var body: some View {
-        Text(name.name)
-            .font(.system(size: 12, weight: .regular))
-            .foregroundStyle(Self.ink)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .padding(.horizontal, 6)
-            // Opened out, macOS's name sits a little under the bar's middle: Oyl's on its line.
-            .padding(.top, name.isShut ? 0 : 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Self.ground)
+        Group {
+            if model.editing == name.id {
+                // Typed over, all of it picked out to begin with: Return keeps it, Escape doesn't.
+                ReminderField(text: $model.draft, placeholder: name.name, onSubmit: { model.finish(true) }, onCancel: { model.finish(false) },
+                              selecting: NSRange(location: 0, length: (model.draft as NSString).length), onEnd: { model.finish(true) })
+                    .frame(height: 17)
+                    .padding(.horizontal, 4)
+                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.white.opacity(0.14)))
+            } else {
+                Text(name.name)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(Self.ink)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+        .padding(.horizontal, 6)
+        // Opened out, macOS's name sits a little under the bar's middle: Oyl's on its line.
+        .padding(.top, name.isShut ? 0 : 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Self.ground)
+        .contentShape(Rectangle())
+        .onTapGesture { if model.editing == nil { model.begin(name) } }
+        .help(model.editing == name.id ? "Return keeps the name, Escape doesn't" : "Click to rename it")
     }
 }
 
