@@ -43,6 +43,7 @@ enum MissionGroupsTest {
         check(MissionGroups.leaves(clickAt: CGPoint(x: 480, y: 80), pressedAt: CGPoint(x: 481, y: 80), row: row), "a click on a desktop in the row leaves it")
         check(MissionGroups.leaves(clickAt: CGPoint(x: 700, y: 600), pressedAt: CGPoint(x: 700, y: 600), row: row), "a click on a window (or the desktop) under the row leaves it")
         check(!MissionGroups.leaves(clickAt: CGPoint(x: 900, y: 80), pressedAt: CGPoint(x: 900, y: 80), row: row), "its + (or a gap in the row) doesn't")
+        check(MissionGroups.leaves(clickAt: CGPoint(x: 480, y: 142), pressedAt: CGPoint(x: 480, y: 142), row: row), "a click on a desktop's name, under its picture, leaves it too")
         check(!MissionGroups.leaves(clickAt: CGPoint(x: 700, y: 80), pressedAt: CGPoint(x: 480, y: 80), row: row), "a desktop dragged along the row doesn't")
         check(MissionGroups.leaves(key: 53, control: false) && MissionGroups.leaves(key: 160, control: false) && MissionGroups.leaves(key: 124, control: true),
               "Escape, the Mission Control key, and Control-arrow leave it")

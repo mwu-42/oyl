@@ -237,11 +237,14 @@ final class MissionGroups {
     }
 
     /// Whether a click at `point` leaves Mission Control: anywhere but the row's own strip off its
-    /// desktops (there, its + and the gaps, which don't); a drag doesn't (desktops are dragged about).
+    /// desktops and their names (there, its + and the gaps, which don't); a drag doesn't (desktops
+    /// are dragged about).
     nonisolated static func leaves(clickAt point: CGPoint, pressedAt: CGPoint?, row: [CGRect]) -> Bool {
         guard let pressedAt, hypot(point.x - pressedAt.x, point.y - pressedAt.y) < 5 else { return false }
         guard let bottom = row.map(\.maxY).max() else { return true }
-        return point.y > bottom + 30 || row.contains { $0.contains(point) }
+        // A desktop, or its name under it (which goes there too).
+        let onOne = row.contains { $0.contains(point) || CGRect(x: $0.minX, y: $0.maxY, width: $0.width, height: MissionName.barHeight + 2).contains(point) }
+        return point.y > bottom + 30 || onOne
     }
 
     /// A listen-only tap of clicks (it holds nothing up): with Accessibility, as Oyl's keys have.
@@ -249,6 +252,7 @@ final class MissionGroups {
     private func tapClicks() -> Bool {
         guard AXIsProcessTrusted() else { return false }
         let mask = CGEventMask(1 << CGEventType.leftMouseDown.rawValue) | CGEventMask(1 << CGEventType.leftMouseUp.rawValue)
+            | CGEventMask(1 << CGEventType.rightMouseDown.rawValue)
         let heard: CGEventTapCallBack = { _, type, event, context in
             guard let context else { return Unmanaged.passUnretained(event) }
             let groups = Unmanaged<MissionGroups>.fromOpaque(context).takeUnretainedValue()
@@ -270,7 +274,23 @@ final class MissionGroups {
             if let clickTap { CGEvent.tapEnable(tap: clickTap, enable: true) }
         case .leftMouseDown: clicked(down: true, at: point)
         case .leftMouseUp: clicked(down: false, at: point)
+        case .rightMouseDown: rightClicked(at: point)
         default: break
+        }
+    }
+
+    /// A right-click on a desktop's name in the row: it's renamed there. `point` in the window
+    /// server's points.
+    private func rightClicked(at point: CGPoint) {
+        guard timer != nil, let primary = NSScreen.screens.first else { return }
+        for screen in NSScreen.screens {
+            guard let number = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value,
+                  let entry = panels[number], entry.model.shown else { continue }
+            let local = CGPoint(x: point.x - screen.frame.minX, y: point.y - (primary.frame.maxY - screen.frame.maxY))
+            guard let name = entry.model.names.first(where: { $0.bar.contains(local) }) else { continue }
+            if renaming != nil { finishRenaming(keeping: true) }
+            startRenaming(name, on: number)
+            return
         }
     }
 
@@ -402,11 +422,9 @@ final class MissionGroups {
             let names = MissionName.names(frames: frames, named: spaces.map { (id: $0.key, name: naming ? given.name(of: $0) : nil) })
             for space in spaces { spacesByKey[space.key] = space }
             show(marks, names, on: screen, number: number)
-            // A name takes a click (to rename it) while the pointer's on it; elsewhere clicks go through.
+            // Clicks go through to Mission Control, but for the field while a name's typed.
             if let entry = panels[number] {
-                let mouse = NSEvent.mouseLocation
-                let point = CGPoint(x: mouse.x - screen.frame.minX, y: screen.frame.maxY - mouse.y)
-                let takes = renaming?.display == number || names.contains { $0.bar.contains(point) }
+                let takes = renaming?.display == number
                 if entry.panel.ignoresMouseEvents == takes { entry.panel.ignoresMouseEvents = !takes }
             }
         }
@@ -561,7 +579,7 @@ struct MissionMarksView: View {
     }
 }
 
-/// A desktop's given name in Mission Control's row, seamless with it: on the row's own grey, which
+/// A desktop's given name in Mission Control's row (right-click it to rename it), seamless with it: on the row's own grey, which
 /// hides macOS's name under it, in white, set where its name's set (under the picture as the row
 /// opens out). The same in both looks, being macOS's row.
 private struct MissionNameView: View {
@@ -598,9 +616,6 @@ private struct MissionNameView: View {
         .padding(.top, name.isShut ? 0 : 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Self.ground)
-        .contentShape(Rectangle())
-        .onTapGesture { if model.editing == nil { model.begin(name) } }
-        .help(model.editing == name.id ? "Return keeps the name, Escape doesn't" : "Click to rename it")
     }
 }
 
