@@ -38,7 +38,7 @@ struct MusicPage: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(PressableStyle())
-                        .help(Feature.songTitleOpensPlayer.isOn ? nowPlaying.player.map { "Open \($0.name)" } ?? "" : "")
+                        .help(Feature.songTitleOpensPlayer.isOn ? nowPlaying.player.map { "open \($0.name)" } ?? "" : "")
                         SpectrumCurve(spectrum: nowPlaying.spectrum, color: theme.tint(nowPlaying.accent),
                                       engraved: theme == .midnight, palette: nowPlaying.palette)
                             .frame(maxWidth: .infinity)
@@ -65,10 +65,10 @@ struct MusicPage: View {
                     .notchSymbol(size: 20, weight: .medium)
                     .foregroundStyle(.white.opacity(0.3))
                     .padding(.bottom, 2)
-                Text("Nothing playing")
+                Text("nothing playing")
                     .notchFont(size: 13, weight: .semibold)
                     .foregroundStyle(.white.opacity(0.7))
-                Text("Play something in Music or Spotify")
+                Text("play something in Music or Spotify")
                     .notchFont(size: 11)
                     .foregroundStyle(.white.opacity(0.4))
             }
@@ -89,7 +89,7 @@ struct MusicPage: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
-            .help(state.showsLyrics ? "Hide lyrics" : "Show lyrics")
+            .help(state.showsLyrics ? "hide lyrics" : "show lyrics")
         }
     }
 }

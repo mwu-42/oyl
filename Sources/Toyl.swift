@@ -97,12 +97,12 @@ enum ToylCommand {
             case .made(let kind, _, let name):
                 let named = name.map { " “\($0)”" } ?? ""
                 switch kind {
-                case "timer": return "Timer started"
-                case "filter": return "Made the filter\(named)"
-                default: return "Made the \(kind)\(named)"
+                case "timer": return "timer started"
+                case "filter": return "made the filter\(named)"
+                default: return "made the \(kind)\(named)"
                 }
             case .refused(let why):
-                return why.prefix(1).uppercased() + why.dropFirst()
+                return why
             }
         }
     }

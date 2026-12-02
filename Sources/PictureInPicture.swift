@@ -1153,7 +1153,7 @@ struct PiPOverlay: View {
             standardButton("pip.exit", .back, size)
             if model.cropped {
                 let rect = PiPButton.rect(.fit, in: size, midnight: false)
-                Text("Fit")
+                Text("fit")
                     .notchFont(size: 11, weight: .semibold)
                     .foregroundStyle(.black)
                     .frame(width: rect.width, height: rect.height)
@@ -1327,7 +1327,7 @@ private struct PiPPermission: View {
             Text(midnight ? "OYL NEEDS SCREEN RECORDING" : "Oyl needs Screen Recording")
                 .notchFont(size: midnight ? 11 : 13, weight: .semibold, role: midnight ? .label : nil)
                 .tracking(midnight ? Midnight.tracking(.label, size: 11) : 0)
-            Text("Click to allow it in System Settings, then reopen Oyl and try again")
+            Text("click to allow it in System Settings, then reopen Oyl and try again")
                 .notchFont(size: 11, role: midnight ? .body : nil)
                 .opacity(0.75)
         }

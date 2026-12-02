@@ -87,7 +87,8 @@ enum PhonePage {
     .ask { color: var(--soft); margin: 0 0 10px; }
     .jot { display: flex; gap: 8px; margin-bottom: 6px; }
     .jot input { flex: 1; }
-    .kind { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); margin: 12px 0 2px; }
+    .kind { font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--faint); margin: 12px 0 2px; }
+    body[data-look=midnight] .kind { text-transform: uppercase; }
     .idea .when { color: var(--soft); font-size: 13px; flex: none; }
     .idea .when.hard { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
     .idea .when.late { color: var(--late); }
@@ -184,26 +185,26 @@ enum PhonePage {
     <body data-look="standard">
     <canvas id="sky" aria-hidden="true"></canvas>
     <main>
-      <header><h1 id="mac">Oyl</h1><p class="quiet" id="link">Reaching the Mac…</p></header>
+      <header><h1 id="mac">Oyl</h1><p class="quiet" id="link">reaching the Mac…</p></header>
       <section id="pair" hidden>
-        <h2>Pair this phone</h2>
-        <p>Open the notch on the Mac, then Settings, then Oyl, and choose Pair a phone. Enter the code it shows.</p>
+        <h2>pair this phone</h2>
+        <p>open the notch on the Mac, then settings, then Oyl, and choose “pair a phone”. enter the code it shows.</p>
         <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" aria-label="Code">
         <div class="error" id="pairError"></div>
-        <button class="primary" id="pairButton">Pair</button>
+        <button class="primary" id="pairButton">pair</button>
       </section>
-      <section id="requests" hidden><h2>Waiting for you</h2><div id="requestList"></div></section>
-      <section id="agents" hidden><h2>Agents</h2><div id="agentList"></div></section>
+      <section id="requests" hidden><h2>waiting for you</h2><div id="requestList"></div></section>
+      <section id="agents" hidden><h2>agents</h2><div id="agentList"></div></section>
       <section id="ideas" hidden>
-        <h2>Ideas</h2>
+        <h2>ideas</h2>
         <div class="jot">
-          <input id="idea" maxlength="300" enterkeyhint="done" placeholder="Dump an idea… “due fri”, “in a month or so”" aria-label="Idea">
-          <button class="primary" id="jotIdea">Jot</button>
+          <input id="idea" maxlength="300" enterkeyhint="done" placeholder="dump an idea… “due fri”, “in a month or so”" aria-label="Idea">
+          <button class="primary" id="jotIdea">jot</button>
         </div>
         <div id="ideaList"></div>
       </section>
       <section id="music" hidden>
-        <h2>Playing</h2>
+        <h2>playing</h2>
         <div class="now"><img id="art" alt="" hidden><div class="grow"><div class="name" id="song"></div><div class="sub" id="artist"></div></div></div>
         <div class="lyrics" id="lyrics" hidden><div class="line was" id="lyricWas"></div><div class="line sung" id="lyricNow"></div><div class="line next" id="lyricNext"></div></div>
         <div class="controls">
@@ -213,22 +214,22 @@ enum PhonePage {
         </div>
       </section>
       <section id="timers" hidden>
-        <h2>Timers</h2>
+        <h2>timers</h2>
         <div id="ringing"></div>
         <div id="timerList"></div>
         <div class="chips" id="quick"></div>
         <div class="add">
           <input class="minutes" id="minutes" inputmode="decimal" placeholder="min" aria-label="Minutes">
-          <input class="label" id="timerLabel" maxlength="60" placeholder="What for" aria-label="What for">
-          <button class="primary" id="startTimer">Start</button>
+          <input class="label" id="timerLabel" maxlength="60" placeholder="what for" aria-label="What for">
+          <button class="primary" id="startTimer">start</button>
         </div>
       </section>
       <section id="awake" hidden>
-        <h2>Keep awake</h2>
+        <h2>keep awake</h2>
         <div class="row"><div class="grow"><div class="name" id="awakeState"></div></div></div>
         <div class="buttons" id="awakeButtons"></div>
       </section>
-      <footer>OYL &nbsp;<em id="motto">— Own your life</em></footer>
+      <footer>OYL &nbsp;<em id="motto">— own your life</em></footer>
     </main>
     <script src="/app.js"></script>
     </body>
@@ -290,7 +291,7 @@ enum PhonePage {
     }
     function gone() {
       document.body.classList.add("gone");
-      $("link").textContent = reached ? "Can't reach the Mac just now" : "Can't reach the Mac: is it on this Wi-Fi?";
+      $("link").textContent = reached ? "can't reach the Mac just now" : "can't reach the Mac: is it on this Wi-Fi?";
     }
 
     // MARK: Pairing
@@ -298,23 +299,23 @@ enum PhonePage {
       state = null;
       for (const part of ["requests", "agents", "ideas", "music", "timers", "awake"]) $(part).hidden = true;
       $("pair").hidden = false;
-      $("link").textContent = "Not paired yet";
-      if (location.search.includes("unpaired")) $("pairError").textContent = "That code didn't work: ask the Mac for a new one.";
+      $("link").textContent = "not paired yet";
+      if (location.search.includes("unpaired")) $("pairError").textContent = "that code didn't work: ask the Mac for a new one.";
     }
     async function pair() {
       const code = $("code").value.replace(/\D/g, "");
-      if (code.length !== 6) { $("pairError").textContent = "The code's six digits."; return; }
+      if (code.length !== 6) { $("pairError").textContent = "the code's six digits."; return; }
       $("pairError").textContent = "";
       try {
         const response = await fetch("/api/pair", { method: "POST", credentials: "same-origin",
           headers: { "Content-Type": "application/json", "X-Oyl": "1" }, body: JSON.stringify({ code }) });
         const answer = await response.json();
-        if (!response.ok) { $("pairError").textContent = answer.error || "That didn't work."; return; }
+        if (!response.ok) { $("pairError").textContent = answer.error || "that didn't work."; return; }
         $("pair").hidden = true;
         history.replaceState(null, "", "/");
         load();
       } catch (error) {
-        $("pairError").textContent = "Can't reach the Mac.";
+        $("pairError").textContent = "can't reach the Mac.";
       }
     }
     $("pairButton").addEventListener("click", pair);
@@ -336,10 +337,10 @@ enum PhonePage {
       }
       document.body.dataset.look = next.look;
       document.querySelector("meta[name=theme-color]").content = next.look === "midnight" ? "#04050a" : "#000000";
-      $("motto").textContent = next.look === "midnight" ? "· Own your life" : "— Own your life";
+      $("motto").textContent = next.look === "midnight" ? "· own your life" : "— own your life";
       $("pair").hidden = true;
       $("mac").textContent = next.mac;
-      $("link").textContent = "Connected";
+      $("link").textContent = "connected";
       document.title = next.requests.length ? "(" + next.requests.length + ") Oyl" : "Oyl";
       showRequests(next.requests);
       showAgents(next.agents);
@@ -359,8 +360,8 @@ enum PhonePage {
         card.append(el("div", "name", request.project + (request.host ? " · " + request.host : "")), el("div", "sub", request.action));
         if (request.detail) card.append(el("div", "mono", request.detail));
         const buttons = el("div", "buttons");
-        buttons.append(button("Allow", "primary", () => act({ do: "allow", id: request.id })),
-                       button("Deny", "", () => act({ do: "deny", id: request.id })));
+        buttons.append(button("allow", "primary", () => act({ do: "allow", id: request.id })),
+                       button("deny", "", () => act({ do: "deny", id: request.id })));
         card.append(buttons);
         return card;
       }));
@@ -370,7 +371,7 @@ enum PhonePage {
     function showAgents(agents) {
       $("agents").hidden = false;
       const list = $("agentList");
-      if (!agents.length) { list.replaceChildren(el("div", "empty", "No agents at work")); return; }
+      if (!agents.length) { list.replaceChildren(el("div", "empty", "no agents at work")); return; }
       const sorted = agents.slice().sort((a, b) => order[a.state] - order[b.state]);
       list.replaceChildren(...sorted.map((agent) => {
         const row = el("div", "row");
@@ -381,11 +382,11 @@ enum PhonePage {
       }));
     }
 
-    const kinds = { due: "Due", soon: "Coming up", later: "Later", someday: "Someday" };
+    const kinds = { due: "due", soon: "coming up", later: "later", someday: "someday" };
     function showIdeas(next) {
       $("ideas").hidden = !next.pages.includes("ideas");
       const list = $("ideaList"), ideas = next.ideas || [];
-      if (!ideas.length) { list.replaceChildren(el("div", "empty", "Nothing yet: jot anything to come back to")); return; }
+      if (!ideas.length) { list.replaceChildren(el("div", "empty", "nothing yet: jot anything to come back to")); return; }
       const parts = [];
       for (const kind of Object.keys(kinds)) {
         const these = ideas.filter((idea) => idea.kind === kind);
@@ -403,7 +404,7 @@ enum PhonePage {
           if (idea.label && kind === "due") row.append(el("span", when, idea.label));
           if (kind !== "due") {
             const later = el("div", "later");
-            if (idea.stale) later.append(button("Keep", "", () => act({ do: "keepIdea", id: idea.id })));
+            if (idea.stale) later.append(button("keep", "", () => act({ do: "keepIdea", id: idea.id })));
             later.append(button("+1 wk", "", () => act({ do: "putOff", id: idea.id, days: 7 })),
                          button("+1 mo", "", () => act({ do: "putOff", id: idea.id, days: 28 })));
             row.append(later);
@@ -425,7 +426,7 @@ enum PhonePage {
     function showMusic(next) {
       const music = next.music;
       $("music").hidden = !next.pages.includes("music");
-      $("song").textContent = music ? music.title : "Nothing playing";
+      $("song").textContent = music ? music.title : "nothing playing";
       $("artist").textContent = music ? music.artist + " · " + music.player : "";
       $("playPause").textContent = music && music.playing ? "\u23F8\uFE0E" : "\u25B6\uFE0E";
       const art = $("art");
@@ -471,13 +472,13 @@ enum PhonePage {
       const ringing = $("ringing");
       if (next.ringing) {
         const row = el("div", "ringing");
-        row.append(el("div", "grow name", next.ringing + " is done"), button("Stop", "primary", () => act({ do: "dismissRinging" })));
+        row.append(el("div", "grow name", next.ringing + " is done"), button("stop", "primary", () => act({ do: "dismissRinging" })));
         ringing.replaceChildren(row);
       } else {
         ringing.replaceChildren();
       }
       const list = $("timerList");
-      if (!next.timers.length && !next.ringing) { list.replaceChildren(el("div", "empty", "No timers")); return; }
+      if (!next.timers.length && !next.ringing) { list.replaceChildren(el("div", "empty", "no timers")); return; }
       list.replaceChildren(...next.timers.map((timer) => {
         const row = el("div", "row");
         const text = el("div", "grow");
@@ -507,10 +508,10 @@ enum PhonePage {
     function showAwake(next) {
       $("awake").hidden = !next.pages.includes("awake");
       const awake = next.awake;
-      $("awakeState").textContent = !awake.on ? "Sleeping as usual" : awake.until ? "Awake till " + at(awake.until)
-        : awake.app ? "Awake while " + awake.app + " runs" : "Awake till you stop it";
-      const buttons = [button("2 hours", "", () => act({ do: "awake", hours: 2 })), button("Till I stop it", "", () => act({ do: "awake" }))];
-      if (awake.on) buttons.push(button("Let it sleep", "primary", () => act({ do: "sleep" })));
+      $("awakeState").textContent = !awake.on ? "sleeping as usual" : awake.until ? "awake till " + at(awake.until)
+        : awake.app ? "awake while " + awake.app + " runs" : "awake till you stop it";
+      const buttons = [button("2 hours", "", () => act({ do: "awake", hours: 2 })), button("till I stop it", "", () => act({ do: "awake" }))];
+      if (awake.on) buttons.push(button("let it sleep", "primary", () => act({ do: "sleep" })));
       $("awakeButtons").replaceChildren(...buttons);
     }
 

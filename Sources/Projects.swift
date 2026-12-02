@@ -28,11 +28,11 @@ struct ProjectNode: Identifiable, Equatable {
 
         var name: String {
             switch self {
-            case .area: return "Area"
-            case .project: return "Project"
-            case .task: return "Task"
-            case .idea: return "Idea"
-            case .note: return "Note"
+            case .area: return "area"
+            case .project: return "project"
+            case .task: return "task"
+            case .idea: return "idea"
+            case .note: return "note"
             }
         }
     }

@@ -296,10 +296,10 @@ enum IdeaBoard {
 
             var title: String {
                 switch self {
-                case .due: return "Due"
-                case .soon: return "Coming up"
-                case .later: return "Later"
-                case .someday: return "Someday"
+                case .due: return "due"
+                case .soon: return "coming up"
+                case .later: return "later"
+                case .someday: return "someday"
                 }
             }
         }

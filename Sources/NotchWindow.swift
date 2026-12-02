@@ -925,7 +925,7 @@ final class NotchController {
             self.onceClosed { [weak self] in
                 // Unless another's been taken since.
                 guard let self, self.state.selfie == selfie else { return }
-                self.walkers.say("Nice one!", as: Walker.Job.selfie(selfie).id, for: 6, image: image)
+                self.walkers.say("nice one!", as: Walker.Job.selfie(selfie).id, for: 6, image: image)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in
                     MainActor.assumeIsolated {
                         if self?.state.selfie == selfie { self?.state.selfie = nil }
@@ -1119,9 +1119,9 @@ final class NotchController {
         state.bedtime.onStage = { [weak self] stage in
             let line: String
             switch stage {
-            case .candle: line = "Still up? It's past midnight…"
-            case .bed: line = "I'm off to bed. Night night!"
-            case .remind: line = "It's 2 am. Time for bed!"
+            case .candle: line = "still up? it's past midnight…"
+            case .bed: line = "I'm off to bed. night night!"
+            case .remind: line = "it's 2 am. time for bed!"
             }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self?.walkers.say(line, as: "bedtime", for: 10) }
@@ -1248,40 +1248,40 @@ final class NotchController {
         let now = Date()
         switch job {
         case .hangout:
-            return "Just hanging out. Own your life!"
+            return "just hanging out. own your life!"
         case .agent(let session):
             return "\(session.project): \(session.summary)"
         case .music(_, .singing):
-            return walkers.walkers.lyricLine(now).map { "♪ \($0)" } ?? "♪ La la la"
+            return walkers.walkers.lyricLine(now).map { "♪ \($0)" } ?? "♪ la la la"
         case .music(_, .reading):
             return state.nowPlaying.track.map { track in
                 let artist = state.nowPlaying.artist(of: track)
-                return "Reading \(track.title)" + (artist.isEmpty ? "" : ", by \(artist)")
-            } ?? "Reading"
+                return "reading \(track.title)" + (artist.isEmpty ? "" : ", by \(artist)")
+            } ?? "reading"
         case .music:
             return state.nowPlaying.track.map { "♪ \($0.title), by \(state.nowPlaying.artist(of: $0))" } ?? "♪"
         case .timer(let timer):
             return "\(timer.title): \(ReminderTimer.format(timer.remaining(at: now))) left" + (timer.isRunning ? "" : ", paused")
         case .awake(.until(let end)):
-            return "Keeping your Mac awake, \(ReminderTimer.format(end.timeIntervalSince(now))) to go"
+            return "keeping your Mac awake, \(ReminderTimer.format(end.timeIntervalSince(now))) to go"
         case .awake(.whileRunning(_, let name)):
-            return "Keeping your Mac awake while \(name) is open"
+            return "keeping your Mac awake while \(name) is open"
         case .awake(.indefinitely):
-            return "Keeping your Mac awake till you stop me"
+            return "keeping your Mac awake till you stop me"
         case .battery(.tired(let percent)):
-            return "So tired… the battery's at \(percent)%"
+            return "so tired… the battery's at \(percent)%"
         case .battery(.recharging(let percent)):
-            return "Recharging, \(percent)%"
+            return "recharging, \(percent)%"
         case .bedtime(.candle):
-            return "It's past midnight…"
+            return "it's past midnight…"
         case .bedtime(.bed):
-            return "Zzz… I'm in bed"
+            return "zzz… I'm in bed"
         case .bedtime(.remind):
-            return "Go to bed!"
+            return "go to bed!"
         case .selfie:
-            return "Nice selfie! Click to see it"
+            return "nice selfie! click to see it"
         case .notes(let app):
-            return "Taking notes for \(app)…"
+            return "taking notes for \(app)…"
         }
     }
 

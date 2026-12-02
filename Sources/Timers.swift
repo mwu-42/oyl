@@ -8,7 +8,7 @@ struct ReminderTimer: Identifiable, Codable, Equatable {
     var pausedRemaining: TimeInterval?    // set while paused
 
     var isRunning: Bool { endDate != nil }
-    var title: String { label.isEmpty ? "Timer" : label }
+    var title: String { label.isEmpty ? "timer" : label }
 
     func remaining(at date: Date) -> TimeInterval {
         if let endDate { return max(endDate.timeIntervalSince(date), 0) }
@@ -45,7 +45,7 @@ struct ExpiredTimer: Identifiable, Codable, Equatable {
     let duration: TimeInterval
     let ended: Date
 
-    var title: String { label.isEmpty ? "Timer" : label }
+    var title: String { label.isEmpty ? "timer" : label }
 }
 
 /// Reminder timers. They survive relaunches, and one that ended while Oyl wasn't running rings

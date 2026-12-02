@@ -64,7 +64,7 @@ struct ReminderAlert: View {
                 .background(Circle().fill(bell.opacity(0.16)))
             VStack(alignment: .leading, spacing: 1) {
                 OpensTab(hovered: hovered.value || pointed) {
-                    Text(title.isEmpty ? "A reminder" : title)
+                    Text(title.isEmpty ? "a reminder" : title)
                         .notchFont(size: 13, weight: .semibold)
                         .foregroundStyle(.white)
                         .lineLimit(1)
@@ -77,7 +77,7 @@ struct ReminderAlert: View {
             Spacer(minLength: 8)
             pill("+10 min", foreground: .white, background: .white.opacity(0.14), bright: false, action: snooze)
             pill("OK", foreground: .white, background: .white.opacity(0.14), bright: false, action: dismiss)
-            pill("Done", foreground: .black, background: Self.bell, action: finish)
+            pill("done", foreground: .black, background: Self.bell, action: finish)
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)

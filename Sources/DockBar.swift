@@ -1004,13 +1004,13 @@ private struct ShelfDockTile: View {
 
     private func showMenu() {
         let menu = NSMenu()
-        menu.addItem(ClosureMenuItem(title: model.shelving ? "Close" : "Open") { model.toggleShelf() })
-        menu.addItem(ClosureMenuItem(title: "Choose Files to Keep…") {
+        menu.addItem(ClosureMenuItem(title: model.shelving ? "close" : "open") { model.toggleShelf() })
+        menu.addItem(ClosureMenuItem(title: "choose files to keep…") {
             ShelfCard.choose(for: shelf) { model.isHeld = $0 }
         })
         menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem(title: "Show Downloads") { NSWorkspace.shared.open(Shelf.downloads) })
-        menu.addItem(ClosureMenuItem(title: "Show Screenshots Folder") { NSWorkspace.shared.open(Shelf.screenshotFolder()) })
+        menu.addItem(ClosureMenuItem(title: "show Downloads") { NSWorkspace.shared.open(Shelf.downloads) })
+        menu.addItem(ClosureMenuItem(title: "show screenshots folder") { NSWorkspace.shared.open(Shelf.screenshotFolder()) })
         model.isHeld = true
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
         model.isHeld = false
@@ -1146,14 +1146,14 @@ private struct DockTile: View {
         let menu = NSMenu()
         switch item.kind {
         case .app where item.isRunning:
-            menu.addItem(ClosureMenuItem(title: item.isHidden ? "Show" : "Hide") { apps.hide(item) })
-            menu.addItem(ClosureMenuItem(title: "Show in Finder") { apps.reveal(item) })
+            menu.addItem(ClosureMenuItem(title: item.isHidden ? "show" : "hide") { apps.hide(item) })
+            menu.addItem(ClosureMenuItem(title: "show in Finder") { apps.reveal(item) })
             if let entry = pictureInPictureItem() { menu.addItem(entry) }
             menu.addItem(.separator())
-            menu.addItem(ClosureMenuItem(title: "Quit") { apps.quit(item) })
+            menu.addItem(ClosureMenuItem(title: "quit") { apps.quit(item) })
         case .app, .folder:
-            menu.addItem(ClosureMenuItem(title: "Open") { apps.open(item) })
-            menu.addItem(ClosureMenuItem(title: "Show in Finder") { apps.reveal(item) })
+            menu.addItem(ClosureMenuItem(title: "open") { apps.open(item) })
+            menu.addItem(ClosureMenuItem(title: "show in Finder") { apps.reveal(item) })
         }
         // Stay up while it's up; popUp returns once it closes.
         model.isHeld = true
@@ -1167,11 +1167,11 @@ private struct DockTile: View {
         guard Feature.pictureInPicture.isOn, let pip = PictureInPicture.shared else { return nil }
         let windows = PiPWindows.windows(of: apps.processes(of: item))
         if let showing = pip.window, windows.contains(where: { $0.id == showing.id }) {
-            return ClosureMenuItem(title: "Close Picture in Picture") { pip.close() }
+            return ClosureMenuItem(title: "close picture in picture") { pip.close() }
         }
         guard let first = windows.first else { return nil }
-        guard windows.count > 1 else { return ClosureMenuItem(title: "Picture in Picture") { pip.show(first) } }
-        let entry = NSMenuItem(title: "Picture in Picture", action: nil, keyEquivalent: "")
+        guard windows.count > 1 else { return ClosureMenuItem(title: "picture in picture") { pip.show(first) } }
+        let entry = NSMenuItem(title: "picture in picture", action: nil, keyEquivalent: "")
         let list = NSMenu()
         for (index, window) in windows.enumerated() {
             list.addItem(ClosureMenuItem(title: PiPWindows.menuTitle(of: window, at: index, app: item.name)) { pip.show(window) })
@@ -1227,7 +1227,7 @@ struct DockQuitConfirm: View {
                         .tracking(Midnight.tracking(.label, size: 10))
                         .foregroundStyle(Midnight.white)
                 } else {
-                    Text("Quit \(name)?")
+                    Text("quit \(name)?")
                         .notchFont(size: 12, weight: .medium)
                         .foregroundStyle(.white)
                 }
@@ -1235,9 +1235,9 @@ struct DockQuitConfirm: View {
             .lineLimit(1)
             .padding(.leading, midnight ? 8 : 6)
             // In Midnight's, Cancel's just its word, in silver, with nothing round it.
-            pill("Cancel", foreground: midnight ? Midnight.silver : .white, background: midnight ? .clear : .white.opacity(0.14),
+            pill("cancel", foreground: midnight ? Midnight.silver : .white, background: midnight ? .clear : .white.opacity(0.14),
                  bright: false, action: cancel)
-            pill("Quit", foreground: .black, background: .white, action: quit)
+            pill("quit", foreground: .black, background: .white, action: quit)
         }
         .padding(4)
         .background {

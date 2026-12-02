@@ -41,9 +41,9 @@ struct TodQuick: Equatable {
         let date = Day(year, month - 1, day)
         let today = Day(now)
         switch date.number - today.number {
-        case 0: return "Today"
-        case 1: return "Tomorrow"
-        case -1: return "Yesterday"
+        case 0: return "today"
+        case 1: return "tomorrow"
+        case -1: return "yesterday"
         case 2...6: return weekdayName.string(from: date.noon)
         default: return (year == today.year ? monthDay : monthDayYear).string(from: date.noon)
         }

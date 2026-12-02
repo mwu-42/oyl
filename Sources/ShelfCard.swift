@@ -30,10 +30,10 @@ struct ShelfCard: View {
                 Text(Shelf.title)
                     .notchFont(size: 11, weight: .semibold, role: .label)
                     .foregroundStyle(.white.opacity(0.6))
-                    .help("Drag one out (⌘-drag to use it once, then it goes in the Trash), or drop a file to convert")
+                    .help("drag one out (⌘-drag to use it once, then it goes in the Trash), or drop a file to convert")
                 Spacer(minLength: 8)
                 if taking {
-                    Text("Let go to keep it here")
+                    Text("let go to keep it here")
                         .notchFont(size: 10, role: .body)
                         .foregroundStyle(.white.opacity(0.8))
                         .lineLimit(1)
@@ -52,7 +52,7 @@ struct ShelfCard: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(PressableStyle())
-                .help("Choose files to keep here and convert")
+                .help("choose files to keep here and convert")
             }
             .frame(height: 18)
 
@@ -109,11 +109,11 @@ struct ShelfCard: View {
                 .notchFont(size: 10, role: .body)
                 .foregroundStyle(.white.opacity(0.7))
                 .lineLimit(1)
-            Button("Clear") { shelf.clearSelection() }
+            Button("clear") { shelf.clearSelection() }
                 .buttonStyle(.plain)
                 .notchFont(size: 10, weight: .semibold, role: .label)
                 .foregroundStyle(.white.opacity(0.85))
-                .help("Let go of what's selected")
+                .help("let go of what's selected")
         }
     }
 
@@ -139,7 +139,7 @@ struct ShelfCard: View {
                 Text("Oyl can't see " + ListFormatter.localizedString(byJoining: shelf.blocked.map(Self.called)))
                     .notchFont(size: 12, weight: .medium)
                     .foregroundStyle(.white.opacity(0.7))
-                Button("Allow it in Settings") {
+                Button("allow it in Settings") {
                     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders") {
                         NSWorkspace.shared.open(url)
                     }
@@ -151,7 +151,7 @@ struct ShelfCard: View {
                 Image(systemName: "tray")
                     .notchSymbol(size: 18, weight: .regular)
                     .foregroundStyle(.white.opacity(0.3))
-                Text("Screenshots, what you download or save, and what Claude makes show up here")
+                Text("screenshots, what you download or save, and what Claude makes show up here")
                     .notchFont(size: 11)
                     .foregroundStyle(.white.opacity(0.5))
             }
@@ -188,8 +188,8 @@ struct ShelfCard: View {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = true
-        panel.prompt = "Keep"
-        panel.message = "Choose files to keep on the shelf, to convert or drag out"
+        panel.prompt = "keep"
+        panel.message = "choose files to keep on the shelf, to convert or drag out"
         // Keep the Dock up while it's up.
         hold(true)
         NSApp.activate(ignoringOtherApps: true)
@@ -208,12 +208,12 @@ struct ShelfCard: View {
         let items = shelf.acting(on: item)
         let many = items.count > 1
         let formats = Shelf.formats(for: items)
-        menu.addItem(.sectionHeader(title: many ? "Convert \(items.count) to" : "Convert to"))
+        menu.addItem(.sectionHeader(title: many ? "convert \(items.count) to" : "convert to"))
         for format in formats {
             menu.addItem(ClosureMenuItem(title: format.name) { shelf.convert(items, to: format) })
         }
         if many, formats.isEmpty {
-            let none = NSMenuItem(title: "Nothing they all convert to", action: nil, keyEquivalent: "")
+            let none = NSMenuItem(title: "nothing they all convert to", action: nil, keyEquivalent: "")
             none.isEnabled = false
             menu.addItem(none)
         }
@@ -221,22 +221,22 @@ struct ShelfCard: View {
             let files = items.contains { $0.kind != .photo }
             menu.addItem(.separator())
             menu.addItem(ClosureMenuItem(title: "Quick Look") { shelf.look(items) })
-            menu.addItem(ClosureMenuItem(title: many ? "Open \(items.count)" : "Open") { shelf.open(items) })
-            menu.addItem(ClosureMenuItem(title: many ? "Copy \(items.count)" : "Copy") { shelf.copy(items) })
+            menu.addItem(ClosureMenuItem(title: many ? "open \(items.count)" : "open") { shelf.open(items) })
+            menu.addItem(ClosureMenuItem(title: many ? "copy \(items.count)" : "copy") { shelf.copy(items) })
             menu.addItem(ClosureMenuItem(title: many ? "AirDrop \(items.count)…" : "AirDrop…") { shelf.airDrop(items) })
             if Feature.remoteUsage.isOn, TailnetPC.shared.peer != nil, files {
-                menu.addItem(ClosureMenuItem(title: many ? "Send \(items.count) to the PC" : "Send to the PC") { TailnetPC.shared.send(items.map(\.url)) })
+                menu.addItem(ClosureMenuItem(title: many ? "send \(items.count) to the PC" : "send to the PC") { TailnetPC.shared.send(items.map(\.url)) })
             }
             if files {
-                menu.addItem(ClosureMenuItem(title: "Show in Finder") { shelf.reveal(items) })
+                menu.addItem(ClosureMenuItem(title: "show in Finder") { shelf.reveal(items) })
             }
             if !many, let label = shelf.label(for: item), item.url.deletingPathExtension().lastPathComponent != label {
-                menu.addItem(ClosureMenuItem(title: "Rename to “\(label)”") { shelf.renameToLabel(item) })
+                menu.addItem(ClosureMenuItem(title: "rename to “\(label)”") { shelf.renameToLabel(item) })
             }
             menu.addItem(.separator())
-            menu.addItem(ClosureMenuItem(title: many ? "Take \(items.count) Off the Shelf" : "Take Off the Shelf") { shelf.remove(items) })
+            menu.addItem(ClosureMenuItem(title: many ? "take \(items.count) off the shelf" : "take off the shelf") { shelf.remove(items) })
             if files {
-                menu.addItem(ClosureMenuItem(title: many ? "Move \(items.count) to Trash" : "Move to Trash") { shelf.trash(items) })
+                menu.addItem(ClosureMenuItem(title: many ? "move \(items.count) to Trash" : "move to Trash") { shelf.trash(items) })
             }
         }
         // Keep the Dock up while the menu is; popUp returns once it closes.
@@ -281,8 +281,8 @@ struct ShelfTile: View {
                 }
                 DragHandle(files: dragged, midnight: midnight, hovered: { hover.value = $0 }, pick: { shelf.pick(item, $0) },
                            isAmongOthers: { shelf.acting(on: item).count > 1 }, open: { shelf.look(shelf.acting(on: item)) }, menu: { menu(true) })
-                    .help(item.kind == .photo ? "Drag it out, or ⌘-drag to use it once and take it off the shelf"
-                                              : "Drag it out, or ⌘-drag to use it once, then it goes in the Trash")
+                    .help(item.kind == .photo ? "drag it out, or ⌘-drag to use it once and take it off the shelf"
+                                              : "drag it out, or ⌘-drag to use it once, then it goes in the Trash")
                 badge
                 if converting != nil || failure != nil {
                     shape.fill(Color.black.opacity(0.6))
@@ -401,10 +401,10 @@ struct ShelfTile: View {
         return VStack {
             HStack {
                 if item.kind != .photo {
-                    button("trash", help: these.map { "Move \($0) to the Trash" } ?? "Move to the Trash") { shelf.trash(items) }
+                    button("trash", help: these.map { "move \($0) to the Trash" } ?? "move to the Trash") { shelf.trash(items) }
                 }
                 Spacer()
-                button("xmark", help: these.map { "Take \($0) off the shelf (the files stay)" } ?? "Take off the shelf (the file stays)") {
+                button("xmark", help: these.map { "take \($0) off the shelf (the files stay)" } ?? "take off the shelf (the file stays)") {
                     shelf.remove(items)
                 }
             }
@@ -420,13 +420,13 @@ struct ShelfTile: View {
                     case .failed: "exclamationmark"
                     case nil: "pc"
                     }
-                    let help: String = if case .failed(let why) = state { "Couldn't send it to the PC: " + why }
-                        else { these.map { "Send \($0) to the PC (Taildrop)" } ?? "Send to the PC (Taildrop)" }
+                    let help: String = if case .failed(let why) = state { "couldn't send it to the PC: " + why }
+                        else { these.map { "send \($0) to the PC (Taildrop)" } ?? "send to the PC (Taildrop)" }
                     button(symbol, help: help) { pc.send(items.map(\.url)) }
                 }
                 // (AirDrop's own mark isn't one of the symbols apps get; this is the nearest.)
                 button("dot.radiowaves.up.forward", help: these.map { "AirDrop \($0)" } ?? "AirDrop") { shelf.airDrop(items) }
-                button("arrow.triangle.2.circlepath", help: these.map { "Convert \($0) to another format" } ?? "Convert to another format") {
+                button("arrow.triangle.2.circlepath", help: these.map { "convert \($0) to another format" } ?? "convert to another format") {
                     menu(false)
                 }
             }
@@ -453,13 +453,13 @@ struct ShelfTile: View {
     /// A screenshot's label (what it is till it has one), or the file's name.
     private var title: String {
         guard item.isCapture else { return item.url.lastPathComponent }
-        return shelf.label(for: item) ?? (item.kind == .recording ? "Screen recording" : "Screenshot")
+        return shelf.label(for: item) ?? (item.kind == .recording ? "screen recording" : "screenshot")
     }
 
     private var when: String {
         let calendar = Calendar.current
         if calendar.isDateInToday(item.date) { return item.date.formatted(date: .omitted, time: .shortened) }
-        if calendar.isDateInYesterday(item.date) { return "Yesterday " + item.date.formatted(date: .omitted, time: .shortened) }
+        if calendar.isDateInYesterday(item.date) { return "yesterday " + item.date.formatted(date: .omitted, time: .shortened) }
         return item.date.formatted(.dateTime.month(.abbreviated).day())
     }
 }
@@ -597,16 +597,16 @@ struct DragHandle: NSViewRepresentable {
 
 extension Shelf {
     /// What it's called on its card, and its button in the Dock.
-    static let title = "Recent"
+    static let title = "recent"
     static let symbol = "tray.full"
 }
 
 extension Shelf.Item.Origin {
     var name: String {
         switch self {
-        case .download: return "Downloads"
+        case .download: return "downloads"
         case .claude: return "Claude"
-        case .screenshot: return "Screenshots"
+        case .screenshot: return "screenshots"
         }
     }
 

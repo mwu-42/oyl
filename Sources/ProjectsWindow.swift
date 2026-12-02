@@ -249,7 +249,7 @@ final class ProjectsWindowController: NSObject, NSWindowDelegate {
         let window = ProjectsWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 680),
                                     styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                     backing: .buffered, defer: false)
-        window.title = "Projects"
+        window.title = "projects"
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.minSize = NSSize(width: 640, height: 420)
@@ -438,16 +438,16 @@ private struct ProjectsSidebar: View {
         let done = all.filter { !activeIDs.contains($0.node.id) && $0.node.done }
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(midnight ? "Projects" : "PROJECTS")
+                Text("projects")
                     .font(midnight ? Midnight.flourish(20) : .system(size: 11, weight: .semibold))
                     .tracking(midnight ? 0 : 0.8)
                     .foregroundStyle(.white.opacity(midnight ? 0.9 : 0.45))
                     .padding(.horizontal, 12)
                     .padding(.bottom, midnight ? 10 : 8)
                     .offset(x: midnight ? 6 : 0)
-                row(.pressing, title: "Pressing", symbol: midnight ? "sparkles" : "flame")
-                row(.unsorted, title: "Unsorted", symbol: "tray")
-                section("Areas & projects") {
+                row(.pressing, title: "pressing", symbol: midnight ? "sparkles" : "flame")
+                row(.unsorted, title: "unsorted", symbol: "tray")
+                section("areas & projects") {
                     Button { model.newProject() } label: {
                         Image(systemName: "plus")
                             .notchSymbol(size: 10, weight: .bold)
@@ -456,21 +456,21 @@ private struct ProjectsSidebar: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(PressableStyle())
-                    .help("New project (⌘N)")
+                    .help("new project (⌘N)")
                 }
                 if active.isEmpty {
-                    Text("None yet: + for one, or “#name” in the notch.")
+                    Text("none yet: + for one, or “#name” in the notch.")
                         .notchFont(size: 11)
                         .foregroundStyle(.white.opacity(0.4))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 4)
                 }
                 ForEach(active, id: \.node.id) { entry in
-                    row(.node(entry.node.id), title: entry.node.title.isEmpty ? "Untitled" : entry.node.title,
+                    row(.node(entry.node.id), title: entry.node.title.isEmpty ? "untitled" : entry.node.title,
                         symbol: ProjectGlyph.symbol(entry.node.kind), depth: entry.depth, node: entry.node)
                 }
                 if !someday.isEmpty || !done.isEmpty {
-                    section(showsResting.value ? "Someday & done" : "Someday & done (\(someday.count + done.count))") {
+                    section(showsResting.value ? "someday & done" : "someday & done (\(someday.count + done.count))") {
                         Button { showsResting.value.toggle() } label: {
                             Image(systemName: "chevron.right")
                                 .notchSymbol(size: 9, weight: .bold)
@@ -483,7 +483,7 @@ private struct ProjectsSidebar: View {
                     }
                     if showsResting.value {
                         ForEach(someday + done, id: \.node.id) { entry in
-                            row(.node(entry.node.id), title: entry.node.title.isEmpty ? "Untitled" : entry.node.title,
+                            row(.node(entry.node.id), title: entry.node.title.isEmpty ? "untitled" : entry.node.title,
                                 symbol: entry.node.done ? "checkmark.circle" : "moon.zzz", node: entry.node)
                                 .opacity(0.7)
                         }
@@ -509,7 +509,8 @@ private struct ProjectsSidebar: View {
 
     private func section<Accessory: View>(_ title: String, @ViewBuilder accessory: () -> Accessory) -> some View {
         HStack {
-            Text(title.uppercased())
+            // In lower case; Midnight's engraved in capitals.
+            Text(model.theme == .midnight ? title.uppercased() : title)
                 .notchFont(size: 9.5, weight: .semibold, role: model.theme == .midnight ? .label : nil)
                 .tracking(model.theme == .midnight ? 0 : 0.8)
                 .foregroundStyle(.white.opacity(0.42))
@@ -613,7 +614,7 @@ private struct OutlinePage: View {
                                 Image(systemName: "plus")
                                     .notchSymbol(size: 10, weight: .bold)
                                     .frame(width: 18)
-                                Text(rows.isEmpty ? "Add a line   (? an idea, - a note, # a subproject)" : "Add a line")
+                                Text(rows.isEmpty ? "add a line   (? an idea, - a note, # a subproject)" : "add a line")
                                     .notchFont(size: 12)
                             }
                             .foregroundStyle(.white.opacity(0.4))
@@ -644,7 +645,7 @@ private struct OutlinePage: View {
             if dropping.value {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(.white.opacity(0.05))
-                    .overlay(Text("Drop to add to \(node.map { $0.title.isEmpty ? "this project" : $0.title } ?? "Unsorted")")
+                    .overlay(Text("drop to add to \(node.map { $0.title.isEmpty ? "this project" : $0.title } ?? "unsorted")")
                         .notchFont(size: 13, weight: .semibold)
                         .foregroundStyle(.white.opacity(0.7)))
                     .padding(16)
@@ -662,7 +663,7 @@ private struct OutlinePage: View {
                 HStack(spacing: 4) {
                     ForEach(path) { over in
                         Button { model.selection = .node(over.id) } label: {
-                            Text(over.title.isEmpty ? "Untitled" : over.title)
+                            Text(over.title.isEmpty ? "untitled" : over.title)
                                 .notchFont(size: 11)
                                 .foregroundStyle(.white.opacity(0.45))
                         }
@@ -671,13 +672,13 @@ private struct OutlinePage: View {
                             .notchSymbol(size: 8, weight: .bold)
                             .foregroundStyle(.white.opacity(0.3))
                     }
-                    Text(node.kind.name.uppercased())
+                    Text(midnight ? node.kind.name.uppercased() : node.kind.name)
                         .notchFont(size: 9.5, weight: .semibold, role: midnight ? .label : nil)
                         .tracking(midnight ? 0 : 0.8)
                         .foregroundStyle(.white.opacity(0.4))
                 }
                 .frame(height: 16)
-                OutlineField(id: "title:" + node.id, text: node.title, placeholder: node.kind == .area ? "Area name" : "Project name",
+                OutlineField(id: "title:" + node.id, text: node.title, placeholder: node.kind == .area ? "area name" : "project name",
                              font: OutlineFonts.title(midnight), model: model,
                              onChange: { store.retitle(node.id, $0) },
                              onKey: { key in
@@ -693,7 +694,7 @@ private struct OutlinePage: View {
                         .offset(x: 18)
                 }
                 controls(node)
-                TextField("Notes", text: Binding(get: { store.node(node.id)?.notes ?? "" },
+                TextField("notes", text: Binding(get: { store.node(node.id)?.notes ?? "" },
                                                  set: { text in store.edit(node.id) { $0.notes = text } }),
                           axis: .vertical)
                     .textFieldStyle(.plain)
@@ -706,9 +707,9 @@ private struct OutlinePage: View {
             .padding(.bottom, 10)
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Unsorted")
+                Text("unsorted")
                     .font(midnight ? Midnight.flourish(30) : .system(size: 26, weight: .bold))
-                Text("What you put down in the notch without a #project. File each into one from its menu (⋯, or a right-click), or make an idea a project of its own.")
+                Text("what you put down in the notch without a #project. file each into one from its menu (⋯, or a right-click), or make an idea a project of its own.")
                     .notchFont(size: 12)
                     .foregroundStyle(.white.opacity(0.5))
                     .fixedSize(horizontal: false, vertical: true)
@@ -720,16 +721,16 @@ private struct OutlinePage: View {
 
     private func controls(_ node: ProjectNode) -> some View {
         HStack(spacing: 14) {
-            toggle(node.kind == .area ? "Area" : "Project", symbol: ProjectGlyph.symbol(node.kind), on: false) {
+            toggle(node.kind == .area ? "area" : "project", symbol: ProjectGlyph.symbol(node.kind), on: false) {
                 store.setKind(node.id, node.kind == .area ? .project : .area)
             }
-            .help(node.kind == .area ? "An area: ongoing, like a class (click for a project)" : "A project: it ends (click for an area)")
-            toggle("Someday", symbol: "moon.zzz", on: node.someday) { store.edit(node.id) { $0.someday.toggle() } }
-                .help("Put off for some day: out of Pressing, under Someday")
-            toggle("Done", symbol: "checkmark.circle", on: node.done) { store.toggle(node.id) }
-            toggle("Screenshot", symbol: "camera.viewfinder", on: false) { model.shoot(nil, node.id) }
-                .help("Screenshot something into this project, as ⇧⌘4 does")
-            toggle(model.showsDone ? "Hide done" : "Show done", symbol: "eye", on: model.showsDone) { model.showsDone.toggle() }
+            .help(node.kind == .area ? "an area: ongoing, like a class (click for a project)" : "a project: it ends (click for an area)")
+            toggle("someday", symbol: "moon.zzz", on: node.someday) { store.edit(node.id) { $0.someday.toggle() } }
+                .help("put off for some day: out of pressing, under someday")
+            toggle("done", symbol: "checkmark.circle", on: node.done) { store.toggle(node.id) }
+            toggle("screenshot", symbol: "camera.viewfinder", on: false) { model.shoot(nil, node.id) }
+                .help("screenshot something into this project, as ⇧⌘4 does")
+            toggle(model.showsDone ? "hide done" : "show done", symbol: "eye", on: model.showsDone) { model.showsDone.toggle() }
             Spacer()
         }
     }
@@ -794,17 +795,17 @@ private struct PressingPage: View {
             let groups = Self.groups(store.pressing(within: nil, now: context.date), now: context.date)
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Pressing")
+                    Text("pressing")
                         .font(midnight ? Midnight.flourish(30) : .system(size: 26, weight: .bold))
                         .padding(.top, 26)
-                    Text(groups.isEmpty ? "Nothing with a day yet. Give a task one as you type it (“essay fri 5pm”): a time reminds you then, from the notch."
-                         : "Every task with a day, across your projects, the soonest first.")
+                    Text(groups.isEmpty ? "nothing with a day yet. give a task one as you type it (“essay fri 5pm”): a time reminds you then, from the notch."
+                         : "every task with a day, across your projects, the soonest first.")
                         .notchFont(size: 12)
                         .foregroundStyle(.white.opacity(0.5))
                         .padding(.top, 6)
                         .padding(.bottom, 12)
                     ForEach(Array(groups.enumerated()), id: \.element.title) { index, group in
-                        Text(group.title.uppercased())
+                        Text(midnight ? group.title.uppercased() : group.title)
                             .notchFont(size: 9.5, weight: .semibold, role: midnight ? .label : nil)
                             .tracking(midnight ? 0 : 0.8)
                             .foregroundStyle(group.late ? (midnight ? Midnight.fringeRed : Color(red: 1, green: 0.5, blue: 0.45)) : .white.opacity(0.42))
@@ -835,11 +836,11 @@ private struct PressingPage: View {
             let day = task.node.due.flatMap(IdeaQuick.date) ?? today
             let ahead = calendar.dateComponents([.day], from: today, to: day).day ?? 0
             let late = (task.node.dueDate ?? now) < now
-            let title = late ? "Late" : ahead <= 0 ? "Today" : ahead == 1 ? "Tomorrow" : ahead < 7 ? "This week" : "Later"
+            let title = late ? "late" : ahead <= 0 ? "today" : ahead == 1 ? "tomorrow" : ahead < 7 ? "this week" : "later"
             if grouped[title] == nil { order.append(title) }
             grouped[title, default: []].append(task)
         }
-        return order.map { ($0, $0 == "Late", grouped[$0] ?? []) }
+        return order.map { ($0, $0 == "late", grouped[$0] ?? []) }
     }
 }
 
@@ -866,7 +867,7 @@ private struct PressingRow: View {
                         .foregroundStyle(.white.opacity(0.42))
                 }
                 .buttonStyle(PressableStyle())
-                .help("Open it in \(project.title)")
+                .help("open it in \(project.title)")
             }
             Spacer(minLength: 8)
             if node.time != nil {
@@ -917,7 +918,7 @@ private struct OutlineRowView: View {
                 }
                 .buttonStyle(PressableStyle())
                 .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
-                .help("Open the screenshot")
+                .help("open the screenshot")
             }
             OutlineField(id: node.id, text: node.title, placeholder: Self.placeholder(node.kind),
                          font: OutlineFonts.line(midnight, kind: node.kind), dim: node.done, model: model,
@@ -984,7 +985,7 @@ private struct OutlineRowView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
-            .help("Open \(node.title.isEmpty ? "it" : node.title)")
+            .help("open \(node.title.isEmpty ? "it" : node.title)")
         case .idea:
             Image(systemName: midnight ? "moon.stars" : "lightbulb")
                 .notchSymbol(size: 11, weight: .semibold)
@@ -1000,11 +1001,11 @@ private struct OutlineRowView: View {
 
     static func placeholder(_ kind: ProjectNode.Kind) -> String {
         switch kind {
-        case .task: return "A task (“essay fri 5pm”)"
-        case .idea: return "An idea"
-        case .note: return "A note"
-        case .project: return "A subproject"
-        case .area: return "An area"
+        case .task: return "a task (“essay fri 5pm”)"
+        case .idea: return "an idea"
+        case .note: return "a note"
+        case .project: return "a subproject"
+        case .area: return "an area"
         }
     }
 }
@@ -1042,7 +1043,7 @@ private struct TaskRing: View {
         }
         .buttonStyle(PressableStyle())
         .animation(midnight ? .spring(response: 0.4, dampingFraction: 0.6) : .easeOut(duration: 0.15), value: done)
-        .help(done ? "Not done after all" : "Done (⌘↩)")
+        .help(done ? "not done after all" : "done (⌘↩)")
     }
 }
 
@@ -1070,38 +1071,38 @@ private struct ProjectMenu: View {
 
     var body: some View {
         if node.kind.isProject {
-            Button("Open") { model.selection = .node(node.id) }
-            Button("New Subproject") { model.newProject(under: node.id) }
+            Button("open") { model.selection = .node(node.id) }
+            Button("new subproject") { model.newProject(under: node.id) }
             Divider()
         }
         if node.kind == .idea {
-            Button("Make It a Project") { store.makeProject(node.id) }
+            Button("make it a project") { store.makeProject(node.id) }
         }
-        Menu("Make It") {
+        Menu("make it") {
             ForEach(ProjectNode.Kind.allCases, id: \.self) { kind in
                 Button(kind.name + (kind == node.kind ? "  ✓" : "")) { store.setKind(node.id, kind) }
             }
         }
-        Menu("Remind Me") {
+        Menu("remind me") {
             let now = Date()
-            Button("In an Hour") { remind(now.addingTimeInterval(3600)) }
-            Button("This Evening, 6 PM") { remind(Calendar.current.date(bySettingHour: 18, minute: 0, second: 0, of: now) ?? now) }
-            Button("Tomorrow Morning, 9 AM") {
+            Button("in an hour") { remind(now.addingTimeInterval(3600)) }
+            Button("this evening, 6 PM") { remind(Calendar.current.date(bySettingHour: 18, minute: 0, second: 0, of: now) ?? now) }
+            Button("tomorrow morning, 9 AM") {
                 let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now
                 remind(Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow)
             }
             if node.due != nil {
                 Divider()
-                Button("No Day") { store.setDue(node.id, due: nil, time: nil) }
+                Button("no day") { store.setDue(node.id, due: nil, time: nil) }
             }
         }
-        Menu("Move To") {
+        Menu("move to") {
             let parent = store.place(of: node.id)?.parent
             if parent != ProjectStore.inbox {
-                Button("Unsorted") { store.move(node.id, to: ProjectStore.inbox) }
+                Button("unsorted") { store.move(node.id, to: ProjectStore.inbox) }
             }
             if node.kind.isProject, parent != nil {
-                Button("The Top") { store.move(node.id, to: nil) }
+                Button("the top") { store.move(node.id, to: nil) }
             }
             Divider()
             // Anywhere but itself and what's under it (gathered once, not each project's path
@@ -1109,22 +1110,22 @@ private struct ProjectMenu: View {
             let under = store.node(node.id)?.idsUnder ?? []
             ForEach(store.projects().filter { $0.node.id != node.id && !under.contains($0.node.id) },
                     id: \.node.id) { entry in
-                Button(String(repeating: "    ", count: entry.depth) + (entry.node.title.isEmpty ? "Untitled" : entry.node.title)) {
+                Button(String(repeating: "    ", count: entry.depth) + (entry.node.title.isEmpty ? "untitled" : entry.node.title)) {
                     store.move(node.id, to: entry.node.id)
                 }
             }
         }
         Divider()
         if store.shotURL(node) != nil {
-            Button("Open Screenshot") { if let url = store.shotURL(node) { NSWorkspace.shared.open(url) } }
+            Button("open screenshot") { if let url = store.shotURL(node) { NSWorkspace.shared.open(url) } }
         }
-        Button(node.shot == nil ? "Add a Screenshot…" : "Replace the Screenshot…") { model.shoot(node.id, nil) }
+        Button(node.shot == nil ? "add a screenshot…" : "replace the screenshot…") { model.shoot(node.id, nil) }
         if node.kind.isProject {
-            Button(node.someday ? "Back from Someday" : "Put Off to Someday") { store.edit(node.id) { $0.someday.toggle() } }
-            Button(node.done ? "Not Done" : "Done") { store.toggle(node.id) }
+            Button(node.someday ? "back from someday" : "put off to someday") { store.edit(node.id) { $0.someday.toggle() } }
+            Button(node.done ? "not done" : "done") { store.toggle(node.id) }
         }
         Divider()
-        Button("Delete") { delete() }
+        Button("delete") { delete() }
     }
 
     private func remind(_ at: Date) {
@@ -1137,10 +1138,10 @@ private struct ProjectMenu: View {
     private func delete() {
         if !node.children.isEmpty || node.kind.isProject {
             let alert = NSAlert()
-            alert.messageText = "Delete \(node.title.isEmpty ? "this" : "“\(node.title)”")\(node.children.isEmpty ? "" : " and everything in it")?"
-            alert.informativeText = "This can't be undone."
-            alert.addButton(withTitle: "Delete")
-            alert.addButton(withTitle: "Cancel")
+            alert.messageText = "delete \(node.title.isEmpty ? "this" : "“\(node.title)”")\(node.children.isEmpty ? "" : " and everything in it")?"
+            alert.informativeText = "this can't be undone."
+            alert.addButton(withTitle: "delete")
+            alert.addButton(withTitle: "cancel")
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
         if model.selection == .node(node.id) { model.selection = .pressing }

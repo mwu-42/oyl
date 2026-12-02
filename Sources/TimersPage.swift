@@ -15,7 +15,7 @@ struct TimersPage: View {
                 Image(systemName: "bell.fill")
                     .notchSymbol(size: 11, weight: .semibold)
                     .foregroundStyle(.white)
-                ReminderField(text: $draft.value, placeholder: "Remind me to…   e.g. “10m stretch” or “25m essay /pin”",
+                ReminderField(text: $draft.value, placeholder: "remind me to…   e.g. “10m stretch” or “25m essay /pin”",
                               onSubmit: submit, onCancel: cancel)
                 if !draft.value.isEmpty {
                     Image(systemName: "return")
@@ -28,7 +28,7 @@ struct TimersPage: View {
             .background(Capsule().fill(.white.opacity(state.isEditing && editing.value == nil ? 0.14 : 0.08)))
 
             if timers.timers.isEmpty {
-                Text("Type a time and a reminder, like “25m laundry” (“/pin” holds it on the notch), then Return.")
+                Text("type a time and a reminder, like “25m laundry” (“/pin” holds it on the notch), then Return.")
                     .notchFont(size: 11)
                     .foregroundStyle(.white.opacity(0.4))
                     .frame(height: 20)
@@ -173,7 +173,7 @@ struct TimerRow: View {
         return RoundButton(symbol: held ? "pin.fill" : "pin", tint: held ? .white : .white.opacity(0.55)) {
             timers.focus(timer.id)
         }
-        .help(held ? "Let go of the notch" : "Hold on the notch")
+        .help(held ? "let go of the notch" : "hold on the notch")
     }
 
     /// All of it, however long, wrapping onto as many lines as it takes.
@@ -200,7 +200,7 @@ struct TimerRow: View {
                 }
                 hold
                 RoundButton(symbol: "plus", tint: tint, action: add)
-                    .help("More time")
+                    .help("more time")
                 RoundButton(symbol: timer.isRunning ? "pause.fill" : "play.fill", tint: tint) {
                     timers.togglePause(timer.id)
                 }
@@ -218,7 +218,7 @@ struct TimerRow: View {
         if let edit = editing, edit.id == timer.id {
             HStack(spacing: 8) {
                 ReminderField(text: Binding { editing?.text ?? edit.text } set: { editing?.text = $0 },
-                              placeholder: "A time and a name, e.g. “15m stretch”", onSubmit: save, onCancel: stopEditing,
+                              placeholder: "a time and a name, e.g. “15m stretch”", onSubmit: save, onCancel: stopEditing,
                               selecting: edit.time, onEnd: {
                                   // Clicked away, into the other field.
                                   if editing?.id == timer.id { editing = nil }
@@ -282,7 +282,7 @@ struct AlertPage: View {
                 .background(Circle().fill(alarm.opacity(0.16)))
             VStack(alignment: .leading, spacing: 1) {
                 OpensTab(hovered: hovered.value || pointed) {
-                    Text("Time's up")
+                    Text("time's up")
                         .notchFont(size: 13, weight: .semibold)
                         .foregroundStyle(.white)
                 }
@@ -294,7 +294,7 @@ struct AlertPage: View {
             Spacer(minLength: 8)
             pill("+1 min", foreground: .white, background: .white.opacity(0.14), bright: false) { timers.snoozeRinging(minutes: 1) }
             pill("+5 min", foreground: .white, background: .white.opacity(0.14), bright: false) { timers.snoozeRinging(minutes: 5) }
-            pill("Stop", foreground: .black, background: Oyl.timerBlue) { timers.dismissRinging() }
+            pill("stop", foreground: .black, background: Oyl.timerBlue) { timers.dismissRinging() }
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
@@ -593,7 +593,7 @@ private struct TimerAddCard: View {
                     Image(systemName: "plus")
                         .notchSymbol(size: 9, weight: .bold)
                         .foregroundStyle(tint)
-                    ReminderField(text: $text, placeholder: "How much more for \(timer.title)? e.g. 5m, 1h 30m",
+                    ReminderField(text: $text, placeholder: "how much more for \(timer.title)? e.g. 5m, 1h 30m",
                                   onSubmit: submit, onCancel: cancel, selecting: NSRange(location: 0, length: 0))
                     if typed != nil {
                         Image(systemName: "return")
@@ -645,9 +645,9 @@ private struct TimerAddCard: View {
     /// What it's set for and has left, and, with a time typed, what they'll be.
     private func summary(adding typed: TimeInterval?, at date: Date) -> String {
         let total = timer.duration, left = timer.remaining(at: date)
-        guard let typed else { return "Set for \(ReminderTimer.format(total)), \(ReminderTimer.format(left)) left: both grow by what you add" }
+        guard let typed else { return "set for \(ReminderTimer.format(total)), \(ReminderTimer.format(left)) left: both grow by what you add" }
         let added = min(typed, ReminderParser.longest - left)
-        return "Set for \(ReminderTimer.format(total)) → \(ReminderTimer.format(total + added)), "
+        return "set for \(ReminderTimer.format(total)) → \(ReminderTimer.format(total + added)), "
             + "\(ReminderTimer.format(left)) left → \(ReminderTimer.format(left + added))"
     }
 

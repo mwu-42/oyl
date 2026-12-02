@@ -676,7 +676,7 @@ final class Shelf: ObservableObject {
         do {
             try FileManager.default.trashItem(at: item.url, resultingItemURL: nil)
         } catch {
-            fail(item.url, "Couldn't move it to the Trash")
+            fail(item.url, "couldn't move it to the Trash")
             return
         }
         watched.removeAll { $0.url == item.url }
@@ -702,7 +702,7 @@ final class Shelf: ObservableObject {
                 continue
             }
             guard let copy = SendOff.setAside(item.url) else {
-                fail(item.url, "Couldn't set it aside to send off, so it's kept")
+                fail(item.url, "couldn't set it aside to send off, so it's kept")
                 files.append((item.url, image))
                 continue
             }
@@ -745,7 +745,7 @@ final class Shelf: ObservableObject {
                 if fresh == shown { fresh = nil }
             } catch {
                 converting[item.url] = nil
-                fail(item.url, (error as? LocalizedError)?.errorDescription ?? "Couldn't convert it")
+                fail(item.url, (error as? LocalizedError)?.errorDescription ?? "couldn't convert it")
             }
         }
     }
@@ -812,7 +812,7 @@ final class Shelf: ObservableObject {
         do {
             try FileManager.default.moveItem(at: item.url, to: renamed)
         } catch {
-            fail(item.url, "Couldn't rename it")
+            fail(item.url, "couldn't rename it")
             return
         }
         // It's the same screenshot, still marked as one: everything about it goes with it.

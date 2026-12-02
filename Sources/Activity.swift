@@ -225,32 +225,32 @@ struct ActivityPage: View {
                         .frame(width: 92, height: 16)
                     value(Self.percent(now.cpu))
                 }
-                metric("Memory") {
+                metric("memory") {
                     Meter(fraction: now.memoryTotal > 0 ? now.memoryUsed / now.memoryTotal : 0)
                         .frame(width: 92, height: 5)
                     value(String(format: "%.1f / %.0f GB", now.memoryUsed / 1_073_741_824, now.memoryTotal / 1_073_741_824))
                 }
-                metric("Network") {
+                metric("network") {
                     value("↓ \(Self.rate(now.down))   ↑ \(Self.rate(now.up))")
                 }
                 if let battery = now.battery {
-                    metric("Battery") {
+                    metric("battery") {
                         Meter(fraction: Double(battery) / 100).frame(width: 92, height: 5)
                         value("\(battery)%" + (now.charging ? " · charging" : ""))
                     }
                 }
                 if let chip = now.chipTemp {
-                    metric("Temp") {
+                    metric("temp") {
                         Meter(fraction: Thermals.fraction(chip)).frame(width: 92, height: 5)
                         value(Thermals.said(chip) + (now.batteryTemp.map { " · battery " + Thermals.said($0) } ?? ""))
                     }
-                    .help("The chip's temperature (its dies' on average), and the battery's")
+                    .help("the chip's temperature (its dies' on average), and the battery's")
                 }
             }
             // Its figures whole: the busiest apps' names give way instead.
             .fixedSize(horizontal: true, vertical: false)
             VStack(alignment: .leading, spacing: 4) {
-                Text("Busiest")
+                Text("busiest")
                     .notchFont(size: 10, weight: .semibold)
                     .foregroundStyle(tint.opacity(0.7))
                 ForEach(now.busiest) { process in
@@ -380,14 +380,14 @@ struct PCSection: View {
                             .font(Midnight.italic(12))
                             .foregroundStyle(Midnight.silver.opacity(0.7))
                     } else {
-                        Label(asked ? "Turning off…" : "Screen off", systemImage: "moon.fill")
+                        Label(asked ? "turning off…" : "screen off", systemImage: "moon.fill")
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(.white.opacity(asked ? 0.45 : 0.75))
                     }
                 }
                 .buttonStyle(.plain)
                 .disabled(asked)
-                .help("Turn the PC's screen off (it's done as the PC next sends its stats, within a few seconds while this page is up)")
+                .help("turn the PC's screen off (it's done as the PC next sends its stats, within a few seconds while this page is up)")
             }
             if peer != nil, pc.hasRemote {
                 Button { pc.openRemote() } label: {
@@ -396,13 +396,13 @@ struct PCSection: View {
                             .font(Midnight.italic(12))
                             .foregroundStyle(Midnight.silver.opacity(0.7))
                     } else {
-                        Label("Open", systemImage: "arrow.up.forward.app")
+                        Label("open", systemImage: "arrow.up.forward.app")
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(.white.opacity(0.75))
                     }
                 }
                 .buttonStyle(.plain)
-                .help("Open the PC in RustDesk")
+                .help("open the PC in RustDesk")
             }
         }
         .frame(height: 16)
@@ -413,7 +413,7 @@ struct PCSection: View {
             Sparkline(values: history).frame(width: 92, height: 16)
             value(stats.cpu.map { "\($0)%" } ?? "–")
         }
-        metric("Memory") {
+        metric("memory") {
             let fraction = stats.memUsed.flatMap { used in stats.memTotal.map { Double(used) / Double(max($0, 1)) } } ?? 0
             Meter(fraction: fraction).frame(width: 92, height: 5)
             value(stats.memUsed.flatMap { used in stats.memTotal.map { String(format: "%.1f / %.0f GB", Double(used) / 1_073_741_824, Double($0) / 1_073_741_824) } } ?? "–")
@@ -423,10 +423,10 @@ struct PCSection: View {
                 Meter(fraction: Double(gpu.util ?? 0) / 100).frame(width: 92, height: 5)
                 value(Self.gpuSaid(gpu))
             }
-            .help(gpu.name ?? "The graphics card")
+            .help(gpu.name ?? "the graphics card")
         }
         if let battery = stats.battery {
-            metric("Battery") {
+            metric("battery") {
                 Meter(fraction: Double(battery) / 100).frame(width: 92, height: 5)
                 value("\(battery)%" + (stats.charging == true ? " · charging" : ""))
             }
@@ -694,7 +694,7 @@ struct MorningRow: View {
     var body: some View {
         let starts = MorningStart.all
         HStack(spacing: 8) {
-            Text("Starts")
+            Text("starts")
                 .notchFont(size: 11, weight: .medium)
                 .foregroundStyle(.white.opacity(0.55))
                 .frame(width: 54, alignment: .leading)
@@ -713,8 +713,8 @@ struct MorningRow: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(MorningStart.inStep ? "Kept 2½ hours apart: moving one moves the other (click to move them on their own)"
-                      : "Moved on their own (click to keep them 2½ hours apart)")
+                .help(MorningStart.inStep ? "kept 2½ hours apart: moving one moves the other (click to move them on their own)"
+                      : "moved on their own (click to keep them 2½ hours apart)")
                 Button(action: MorningStart.switchOrder) {
                     Image(systemName: "arrow.up.arrow.down")
                         .notchSymbol(size: 9, weight: .semibold)
@@ -723,7 +723,7 @@ struct MorningRow: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help((MorningStart.personalFirst ? "Personal's first, school's after" : "School's first, personal's after")
+                .help((MorningStart.personalFirst ? "personal's first, school's after" : "school's first, personal's after")
                       + ": click to swap them, \(MorningStart.personalFirst ? "school" : "personal") first")
             }
             Spacer(minLength: 0)
@@ -743,7 +743,7 @@ struct MorningRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help((on ? "Started early each morning at \(start.time)" : "Not started early") + " (\(start.account.name)); click to turn it \(on ? "off" : "on")")
+            .help((on ? "started early each morning at \(start.time)" : "not started early") + " (\(start.account.name)); click to turn it \(on ? "off" : "on")")
             step("chevron.left") { start.move(by: -1) }
             Text(start.time)
                 .notchFont(size: 11, weight: .medium, digits: true)
@@ -1132,7 +1132,7 @@ struct ClaudeGraph: View {
                     .foregroundStyle(.white.opacity(0.85))
                 Spacer(minLength: 4)
                 UsageSwitch(options: ["tokens", "spent"], picked: spent ? 1 : 0) { spent = $0 == 1 }
-                    .help("Tokens (input, output and cache writes), or what they'd cost at Anthropic's API prices (a subscription doesn't charge by the token)")
+                    .help("tokens (input, output and cache writes), or what they'd cost at Anthropic's API prices (a subscription doesn't charge by the token)")
                 UsageSwitch(options: ClaudeSpan.allCases.map(\.said), picked: ClaudeSpan.allCases.firstIndex(of: span) ?? 0) {
                     spanName = ClaudeSpan.allCases[$0].rawValue
                     // A new span begins at the latest.
@@ -1232,7 +1232,7 @@ struct ClaudeGraph: View {
             }
             .background(RoundedRectangle(cornerRadius: 4).fill(.white.opacity(midnight ? 0.03 : 0.05)))
             if totals == nil {
-                Text("Reading Claude Code's chats…")
+                Text("reading Claude Code's chats…")
                     .notchFont(size: 11, weight: .medium)
                     .foregroundStyle(.white.opacity(0.45))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1245,7 +1245,7 @@ struct ClaudeGraph: View {
                     .foregroundStyle(.white.opacity(0.5))
                     .padding(.leading, 4)
                     .padding(.top, 2)
-                    .help("Every account's together, over the bars showing (each one's is on its line under the graph)")
+                    .help("every account's together, over the bars showing (each one's is on its line under the graph)")
             }
             // Gone back: which span it is.
             if let range = span.range(now: now, page: page) {
@@ -1263,9 +1263,9 @@ struct ClaudeGraph: View {
     /// where there's a page to go to).
     private func turners(_ span: ClaudeSpan, page: Int) -> some View {
         HStack {
-            turner("chevron.left", "Back \(span.said)", shown: page < span.pages - 1) { paging.value.turn(by: 1, pages: span.pages) }
+            turner("chevron.left", "back \(span.said)", shown: page < span.pages - 1) { paging.value.turn(by: 1, pages: span.pages) }
             Spacer()
-            turner("chevron.right", "On \(span.said)", shown: page > 0) { paging.value.turn(by: -1, pages: span.pages) }
+            turner("chevron.right", "on \(span.said)", shown: page > 0) { paging.value.turn(by: -1, pages: span.pages) }
         }
         .opacity(pointing.value ? 1 : 0)
     }
@@ -1306,7 +1306,7 @@ struct ClaudeGraph: View {
                     .notchFont(size: 10, weight: .medium, digits: true)
                     .foregroundStyle(color.opacity(0.75))
                     .lineLimit(1)
-                    .help("Of them, on \(device): \(ActivityPage.tokens(share.tokens)) tokens, \(ClaudeUsageRows.dollars(share.spent)) (striped on the bars)")
+                    .help("of them, on \(device): \(ActivityPage.tokens(share.tokens)) tokens, \(ClaudeUsageRows.dollars(share.spent)) (striped on the bars)")
             }
         }
     }
@@ -1412,18 +1412,18 @@ struct ClaudeWindowRow: View {
         .frame(height: 16)
         .animation(theme == .midnight ? .timingCurve(0.45, 0, 0.25, 1, duration: 1.2) : .easeOut(duration: 0.3), value: reading?.percent)
         .help(reading.map { ClaudeLimit.describe($0, account: account) }
-              ?? "\(account.map { "Your \($0.name) account's" } ?? "Claude's") 5-hour limit window, as Claude Code's /usage says")
+              ?? "\(account.map { "your \($0.name) account's" } ?? "Claude's") 5-hour limit window, as Claude Code's /usage says")
         .animation(theme == .midnight ? .timingCurve(0.45, 0, 0.25, 1, duration: 1.2) : .easeOut(duration: 0.3), value: self.reading?.week?.percent)
         // Right-click: where else it shows, and starting it early.
         .contentShape(Rectangle())
         .settingsMenu(.notch) {
-            FeatureToggle(.claudeLimitBar, "On the bar, beside the notch (what's left)")
+            FeatureToggle(.claudeLimitBar, "on the bar, beside the notch (what's left)")
             // This account's own.
             if let start = MorningStart.of(account) {
-                FeatureToggle(start.morningFeature, "Started early each morning, at \(start.time)")
-                FeatureToggle(start.chainFeature, "Started again as each one ends, till 2 AM")
+                FeatureToggle(start.morningFeature, "started early each morning, at \(start.time)")
+                FeatureToggle(start.chainFeature, "started again as each one ends, till 2 AM")
             }
-            FeatureToggle(.claudeLimit, "Here, on the usage page")
+            FeatureToggle(.claudeLimit, "here, on the usage page")
         }
     }
 
@@ -1475,7 +1475,7 @@ struct CommitRow: View {
     var body: some View {
         let totals = given ?? commits.totals
         HStack(spacing: 8) {
-            Text("Commits")
+            Text("commits")
                 .notchFont(size: 11, weight: .medium)
                 .foregroundStyle(tint.opacity(0.8))
                 .frame(width: 54, alignment: .leading)
@@ -1499,24 +1499,24 @@ struct CommitRow: View {
         }
         .frame(height: 16)
         .contentShape(Rectangle())
-        .help("Your commits, from the git repositories Claude Code's worked in (\(totals?.repositories ?? 0) of them)")
-        .settingsMenu(.notch) { FeatureToggle(.commitTimeline, "Commits here") }
+        .help("your commits, from the git repositories Claude Code's worked in (\(totals?.repositories ?? 0) of them)")
+        .settingsMenu(.notch) { FeatureToggle(.commitTimeline, "commits here") }
     }
 
     /// "12 today · 3 last 5 h"; before any's read, or with none to read.
     static func says(_ totals: CommitTimeline.Totals?) -> String {
-        guard let totals else { return "Reading git…" }
-        guard totals.repositories > 0 else { return "No repositories yet" }
-        guard totals.today > 0 || totals.lastFiveHours > 0 else { return "None today" }
+        guard let totals else { return "reading git…" }
+        guard totals.repositories > 0 else { return "no repositories yet" }
+        guard totals.today > 0 || totals.lastFiveHours > 0 else { return "none today" }
         return "\(totals.today) today · \(totals.lastFiveHours) last 5 h"
     }
 
     /// "34 past week · 5 today"; "120 past month"; before any's read, or with none to read.
     static func says(_ totals: CommitTimeline.Totals?, span: GitHubSpan) -> String {
-        guard let totals else { return "Reading git…" }
-        guard totals.repositories > 0 else { return "No repositories yet" }
+        guard let totals else { return "reading git…" }
+        guard totals.repositories > 0 else { return "no repositories yet" }
         let count = totals.count(in: span)
-        guard count > 0 else { return "None, the \(span.said)" }
+        guard count > 0 else { return "none, the \(span.said)" }
         return "\(count) \(span.said)" + (span == .week && totals.today > 0 ? " · \(totals.today) today" : "")
     }
 }

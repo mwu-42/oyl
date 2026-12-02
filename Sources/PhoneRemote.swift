@@ -158,7 +158,7 @@ final class PhoneRemote: ObservableObject {
         tailnetCheck = check
         status = .starting
         let server = PhoneServer(respond: { [weak self] request in
-            self?.respond(to: request) ?? .text(404, "Not here")
+            self?.respond(to: request) ?? .text(404, "not here")
         }, status: { [weak self] status in
             guard let self else { return }
             self.status = status
@@ -194,7 +194,7 @@ final class PhoneRemote: ObservableObject {
     func respond(to request: PhoneRequest, at now: Date = Date(), hosts: Set<String>? = nil) -> PhoneResponse {
         // Sent to the Mac by name, not to some other site's that's been pointed here.
         guard let host = request.host, (hosts ?? PhoneNetwork.hostNames(tailnetName: tailnetName)).contains(host) else {
-            return .text(421, "Not here")
+            return .text(421, "not here")
         }
         switch (request.method, request.path) {
         case ("GET", "/"):
@@ -212,10 +212,10 @@ final class PhoneRemote: ObservableObject {
             }
             return .redirect("/", headers: ["Set-Cookie": Self.setCookie(key)])
         case ("POST", "/api/pair"):
-            guard isOwnPage(request, hosts: hosts) else { return .text(403, "Not from the remote") }
+            guard isOwnPage(request, hosts: hosts) else { return .text(403, "not from the remote") }
             let code = (try? JSONSerialization.jsonObject(with: request.body) as? [String: Any])?["code"] as? String
             guard let key = pair(code: code, from: request.headers["user-agent"], at: now) else {
-                return .json(["error": pairing == nil ? "No phone's being paired: ask for a code on the Mac" : "That's not the code"], status: 403)
+                return .json(["error": pairing == nil ? "no phone's being paired: ask for a code on the Mac" : "that's not the code"], status: 403)
             }
             var response = PhoneResponse.json(["paired": true])
             response.headers["Set-Cookie"] = Self.setCookie(key)
@@ -224,19 +224,19 @@ final class PhoneRemote: ObservableObject {
             guard known(request, at: now) else { return .json(["error": "unpaired"], status: 401) }
             return .json(controls.snapshot())
         case ("GET", "/api/art"):
-            guard known(request, at: now) else { return .text(401, "Unpaired") }
-            guard let art = controls.artwork() else { return .text(404, "No cover") }
+            guard known(request, at: now) else { return .text(401, "unpaired") }
+            guard let art = controls.artwork() else { return .text(404, "no cover") }
             return PhoneResponse(status: 200, type: "image/jpeg", body: art)
         case ("POST", "/api/do"):
-            guard isOwnPage(request, hosts: hosts) else { return .text(403, "Not from the remote") }
+            guard isOwnPage(request, hosts: hosts) else { return .text(403, "not from the remote") }
             guard known(request, at: now) else { return .json(["error": "unpaired"], status: 401) }
-            guard let action = PhoneAction(request.body) else { return .json(["error": "Not something it does"], status: 400) }
-            guard controls.perform(action) else { return .json(["error": "That's gone"], status: 404) }
+            guard let action = PhoneAction(request.body) else { return .json(["error": "not something it does"], status: 400) }
+            guard controls.perform(action) else { return .json(["error": "that's gone"], status: 404) }
             return .json(controls.snapshot())
         case (_, "/"), (_, "/app.js"), (_, "/pair"), (_, "/api/pair"), (_, "/api/state"), (_, "/api/art"), (_, "/api/do"):
-            return .text(405, "Not that way")
+            return .text(405, "not that way")
         default:
-            return .text(404, "Not here")
+            return .text(404, "not here")
         }
     }
 
@@ -301,11 +301,11 @@ final class PhoneRemote: ObservableObject {
 
     /// What a phone's called, from what its browser says it is.
     static func name(of agent: String?) -> String {
-        guard let agent else { return "Phone" }
+        guard let agent else { return "phone" }
         if agent.contains("iPhone") { return "iPhone" }
         if agent.contains("iPad") { return "iPad" }
         if agent.contains("Android") { return "Android phone" }
-        return "Phone"
+        return "phone"
     }
 
     /// `text` as a QR code, each module a pixel (draw it without smoothing): the modules opaque,

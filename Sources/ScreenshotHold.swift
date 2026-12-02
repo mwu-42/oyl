@@ -316,7 +316,7 @@ struct HeldShotView: View {
                             .shadow(color: midnight && model.kept ? Midnight.moonlight.opacity(0.7) : .black.opacity(0.35), radius: midnight && model.kept ? 4 : 2)
                     }
                     .buttonStyle(.plain)
-                    .help(model.kept ? "Let its time run again" : "Keep it here till you drag it somewhere")
+                    .help(model.kept ? "let its time run again" : "keep it here till you drag it somewhere")
                     .offset(x: 6, y: -6)
                     .transition(.opacity)
                 }

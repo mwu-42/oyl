@@ -97,7 +97,7 @@ final class RemoteUsage: ObservableObject {
     nonisolated static var statsRows: Int { counted.withLock { $0 } }
     private nonisolated static let counted = OSAllocatedUnfairLock(initialState: 0)
     /// Listening, and where; or why not.
-    @Published private(set) var status = "Off"
+    @Published private(set) var status = "off"
 
     private var server: PhoneServer?
     private var bound: String?
@@ -141,14 +141,14 @@ final class RemoteUsage: ObservableObject {
     private func check() {
         guard Feature.remoteUsage.isOn else {
             stopListening()
-            status = "Off"
+            status = "off"
             return
         }
         let address = PhoneNetwork.tailnetAddresses().first { !$0.ipv6 }?.text
         guard address != bound || server == nil else { return }
         stopListening()
         guard let address, let host = IPv4Address(address) else {
-            status = "Waiting for Tailscale"
+            status = "waiting for Tailscale"
             return
         }
         bound = address
@@ -158,10 +158,10 @@ final class RemoteUsage: ObservableObject {
         }, status: { [weak self] status in
             guard let self else { return }
             switch status {
-            case .starting: self.status = "Starting"
-            case .listening: self.status = "Listening on the tailnet"
+            case .starting: self.status = "starting"
+            case .listening: self.status = "listening on the tailnet"
             case .failed(let why):
-                self.status = "Couldn't listen: " + why
+                self.status = "couldn't listen: " + why
                 Self.log.notice("Couldn't listen for other computers' usage: \(why, privacy: .public)")
             }
         })
@@ -278,7 +278,7 @@ final class RemoteUsage: ObservableObject {
             let minutes = Int(now.timeIntervalSince(device.heard) / 60)
             return device.name + ", " + (minutes < 1 ? "just now" : minutes < 120 ? "\(minutes) min ago" : "\(minutes / 60) h ago")
         }
-        return status + (heard.isEmpty ? ". Nothing sent yet" : ". Last heard: " + heard.joined(separator: "; "))
+        return status + (heard.isEmpty ? ". nothing sent yet" : ". last heard: " + heard.joined(separator: "; "))
     }
 
     // MARK: Kept

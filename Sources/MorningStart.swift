@@ -305,13 +305,13 @@ final class MorningStart: ObservableObject {
 
     /// What it last did, for the setting's hint.
     var lastSaid: String {
-        if let failed { return "The last try didn't go: \(failed)." }
-        guard let sent else { return "Not sent yet." }
+        if let failed { return "the last try didn't go: \(failed)." }
+        guard let sent else { return "not sent yet." }
         let formatter = DateFormatter()
         formatter.doesRelativeDateFormatting = true
         formatter.dateStyle = .short
         formatter.timeStyle = .short
-        return "Last sent \(formatter.string(from: sent).replacingOccurrences(of: "\u{202F}", with: " "))."
+        return "last sent \(formatter.string(from: sent).replacingOccurrences(of: "\u{202F}", with: " "))."
     }
 
     // MARK: Sending

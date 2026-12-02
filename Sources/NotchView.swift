@@ -45,18 +45,18 @@ struct NotchView: View {
             if let front = state.front {
                 let radar = AgentRadar.shared
                 if radar.knows(front.id), radar.isOn(front) {
-                    Button("Stop Watching \(front.name)") { radar.remove(front) }
+                    Button("stop watching \(front.name)") { radar.remove(front) }
                 } else {
-                    Button("Watch \(front.name) as an Agent") { radar.add(front) }
+                    Button("watch \(front.name) as an agent") { radar.add(front) }
                 }
                 Divider()
             }
-            Button("Settings…") {
+            Button("settings…") {
                 state.page = .settings
                 state.isRevealing = true
             }
             if state.showsProjects {
-                Button("Projects…") { state.openProjects(nil) }
+                Button("projects…") { state.openProjects(nil) }
             }
             Toggle("Midnight Oyl", isOn: Binding { state.theme == .midnight } set: { state.theme = $0 ? .midnight : .standard })
             Toggle("Oyl's Dock", isOn: $state.showsDock)
@@ -65,8 +65,8 @@ struct NotchView: View {
                 Toggle("toyl in Oyl", isOn: Binding { Feature.useToyl.isOn } set: { Features.shared.set(.useToyl, $0) })
             }
             Divider()
-            Button("Quit Oyl") { Quitting.quit(awake) }
-            Button("Turn Off Oyl") { Quitting.turnOff(awake) }
+            Button("quit Oyl") { Quitting.quit(awake) }
+            Button("turn off Oyl") { Quitting.turnOff(awake) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // The pages both looks share set their type and accents by it.
@@ -279,7 +279,7 @@ struct WatchedHand: View {
         .padding(.horizontal, 5)
         .frame(width: size.width, height: size.height)
         .animation(.spring(response: 0.28, dampingFraction: 0.7), value: watch)
-        .help(shown.map { "\($0.name): \($0.action)" } ?? "The camera's watching for gestures while the right Shift key's held")
+        .help(shown.map { "\($0.name): \($0.action)" } ?? "the camera's watching for gestures while the right Shift key's held")
     }
 }
 
@@ -372,7 +372,7 @@ struct ExpandedNotch: View {
                     state.theme = theme == .midnight ? .standard : .midnight
                 }
                 .padding(.leading, 8)
-                .help(theme == .midnight ? "Back to Oyl's look" : "Midnight Oyl: a celestial atlas, for looking at")
+                .help(theme == .midnight ? "back to Oyl's look" : "Midnight Oyl: a celestial atlas, for looking at")
             }
             // A little tighter on the right, where an hour-long timer, the awake indicator, the
             // toggle and the look's switch all have to fit beside the notch.
@@ -402,22 +402,22 @@ struct ExpandedNotch: View {
                     case .music:
                         MusicPage(nowPlaying: nowPlaying, state: state, hands: gestures)
                             .settingsMenu(.notch) {
-                                Toggle("Lyrics", isOn: $state.showsLyrics)
-                                Toggle("Lyrics on the bar", isOn: Binding { state.showsLyricsClosed } set: { on in
+                                Toggle("lyrics", isOn: $state.showsLyrics)
+                                Toggle("lyrics on the bar", isOn: Binding { state.showsLyricsClosed } set: { on in
                                     state.showsLyricsClosed = on
                                     // On the bar, they need the lyrics on to show at all.
                                     if on { state.showsLyrics = true }
                                 })
-                                FeatureToggle(.visualizer, "Visualizer")
-                                FeatureToggle(.songTitleOpensPlayer, "Song name opens its player")
-                                FeatureToggle(.musicOyl, "Music Oyl on the bar")
+                                FeatureToggle(.visualizer, "visualizer")
+                                FeatureToggle(.songTitleOpensPlayer, "song name opens its player")
+                                FeatureToggle(.musicOyl, "music Oyl on the bar")
                             }
                             .transition(NotchView.swap)
                     case .timers:
                         TimersPage(timers: timers, state: state)
                             .settingsMenu(.oyls) {
-                                FeatureToggle(.timerOyls, "Timer Oyls on the bar")
-                                Toggle("Countdowns over them", isOn: $state.showsCountdowns)
+                                FeatureToggle(.timerOyls, "timer Oyls on the bar")
+                                Toggle("countdowns over them", isOn: $state.showsCountdowns)
                             }
                             .transition(NotchView.swap)
                     case .inbox:
@@ -429,8 +429,8 @@ struct ExpandedNotch: View {
                     case .awake:
                         AwakePage(awake: awake, state: state)
                             .settingsMenu(.oyls) {
-                                FeatureToggle(.awakeOyl, "Awake Oyl on the bar")
-                                FeatureToggle(.batteryOyl, "Battery Oyl, when it's low")
+                                FeatureToggle(.awakeOyl, "awake Oyl on the bar")
+                                FeatureToggle(.batteryOyl, "battery Oyl, when it's low")
                             }
                             .transition(NotchView.swap)
                     case .agents:
@@ -440,12 +440,12 @@ struct ExpandedNotch: View {
                                 FeatureToggle(.claudeCode, "Claude Code")
                                 FeatureToggle(.claudeChats, "Claude app chats")
                                 FeatureToggle(.cowork, "Cowork tasks")
-                                FeatureToggle(.agentOyls, "Agent Oyls on the bar")
+                                FeatureToggle(.agentOyls, "agent Oyls on the bar")
                                 Divider()
-                                FeatureToggle(.agentSounds, "🔔 Sound when Claude's done")
+                                FeatureToggle(.agentSounds, "🔔 sound when Claude's done")
                                 ForEach(MorningStart.all, id: \.account.id) { start in
                                     FeatureToggle(start.morningFeature, MorningStart.all.count > 1
-                                        ? "☀ \(start.account.name.capitalized)'s window started each morning"
+                                        ? "☀ \(start.account.name)'s window started each morning"
                                         : "☀ Claude's window started each morning")
                                 }
                             }
@@ -457,12 +457,12 @@ struct ExpandedNotch: View {
                         GitHubPage()
                             .settingsMenu(.notch) {
                                 FeatureToggle(.githubGrid, "GitHub's grid")
-                                FeatureToggle(.commitTimeline, "Commits")
+                                FeatureToggle(.commitTimeline, "commits")
                             }
                             .transition(NotchView.swap)
                     case .pc:
                         PCPage()
-                            .settingsMenu(.notch) { FeatureToggle(.remoteUsage, "Other computers") }
+                            .settingsMenu(.notch) { FeatureToggle(.remoteUsage, "other computers") }
                             .transition(NotchView.swap)
                     case .usage:
                         UsagePage()
@@ -517,7 +517,7 @@ struct PageTabs: View {
                 }
                 .padding(Self.groupPadding / 2)
                 .overlay(Capsule().strokeBorder(midnight ? Midnight.silver.opacity(0.35) : Color.white.opacity(0.28), lineWidth: 0.75))
-                .help("Stats")
+                .help("stats")
             }
             if tabs.contains(.mirror) { tab(.mirror, symbol: "camera.fill") }
             tab(.settings, symbol: "gearshape")
@@ -585,7 +585,7 @@ private struct TabMenu: ViewModifier {
     func body(content: Content) -> some View {
         if let feature = PageMenu.feature(of: target) {
             content.settingsMenu(.notch) {
-                Button("Hide the \(PageMenu.name(of: target)) page") { Features.shared.set(feature, false) }
+                Button("hide the \(PageMenu.name(of: target)) page") { Features.shared.set(feature, false) }
             }
         } else {
             content
@@ -635,7 +635,7 @@ struct GestureToggle: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
-        .help(gestures.isEnabled ? "Turn off hand gestures" : "Turn on hand gestures")
+        .help(gestures.isEnabled ? "turn off hand gestures" : "turn on hand gestures")
         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: gestures.sighting)
         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: gestures.isTurning)
         .animation(.easeInOut(duration: 0.2), value: gestures.isWatching)

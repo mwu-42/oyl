@@ -93,7 +93,7 @@ enum MissionGroupsTest {
         check(rangs.all.count == 2 && rangs.latest(for: deskA, at: t0)?.kind == .waiting, "a new sound for it: in place of the last")
         rangs.visited(deskB)
         check(rangs.latest(for: deskB, at: t0) == nil, "gone to: seen to")
-        check(DeskRangMark.says(DeskChimes.Rang(keys: [], kind: .waiting, at: t0), now: t0.addingTimeInterval(130)) == "A Claude here is waiting for you (2 minutes ago)",
+        check(DeskRangMark.says(DeskChimes.Rang(keys: [], kind: .waiting, at: t0), now: t0.addingTimeInterval(130)) == "a Claude here is waiting for you (2 minutes ago)",
               "said when it's pointed at")
 
         // Where each Claude was last seen, for a sound its windows can't place.
@@ -286,6 +286,10 @@ enum MissionGroupsTest {
             let names = ["desktop 1", "writing", "safari", "music", "mail", "notes", "photos"]
             marksModel.names = MissionName.names(frames: frames, named: [(id: "0", name: nil), (id: "1", name: "Writing"), (id: "2", name: "CS 106B problem set and its long name"),
                                                                          (id: "3", name: nil), (id: "4", name: "Email"), (id: "5", name: nil), (id: "6", name: nil)])
+            // One being typed over (right-clicked): what's typed, in the middle, a caret after it.
+            marksModel.editing = "4"
+            marksModel.draft = "email + cal"
+            marksModel.fresh = false
             // The row shut, as it is till the pointer's over it: macOS's names, Oyl's over two.
             let shut = (0..<5).map { CGRect(x: 300 + CGFloat($0) * 110, y: 330, width: 96, height: 24) }
             let shutModel = MissionMarksModel()

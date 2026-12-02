@@ -372,7 +372,7 @@ enum DesktopsTest {
         check(Spaces.current(in: display, boot: 100, appName: { _ in nil })?.key == "space:B", "the current one as before")
 
         // Quitting an app from the list.
-        check(DesktopsModel.quitSays("Safari", desktops: 1) == "Quit Safari" && DesktopsModel.quitSays("Code", desktops: 3) == "Quit Code (on 3 desktops)",
+        check(DesktopsModel.quitSays("Safari", desktops: 1) == "quit Safari" && DesktopsModel.quitSays("Code", desktops: 3) == "quit Code (on 3 desktops)",
               "said: and how many desktops it's on")
         check(!DesktopsModel.canQuit(ProcessInfo.processInfo.processIdentifier, bundle: "local.nott") && !DesktopsModel.canQuit(500, bundle: "com.apple.finder")
               && DesktopsModel.canQuit(500, bundle: "com.apple.Safari"), "never Oyl itself or the Finder")

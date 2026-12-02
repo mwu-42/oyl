@@ -294,19 +294,19 @@ final class TodDictation: ObservableObject {
         private static let keyboard = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
         private static let sound = "x-apple.systempreferences:com.apple.Sound-Settings.extension"
 
-        static let speechDenied = Trouble(advice: "Allow Oyl speech recognition in Privacy & Security",
+        static let speechDenied = Trouble(advice: "allow Oyl speech recognition in Privacy & Security",
                                           settings: privacy + "SpeechRecognition")
-        static let speechRestricted = Trouble(advice: "Speech recognition is turned off on this Mac",
+        static let speechRestricted = Trouble(advice: "speech recognition is turned off on this Mac",
                                               settings: privacy + "SpeechRecognition")
-        static let microphoneDenied = Trouble(advice: "Allow Oyl the microphone in Privacy & Security",
+        static let microphoneDenied = Trouble(advice: "allow Oyl the microphone in Privacy & Security",
                                               settings: privacy + "Microphone")
-        static let microphoneRestricted = Trouble(advice: "The microphone is turned off on this Mac",
+        static let microphoneRestricted = Trouble(advice: "the microphone is turned off on this Mac",
                                                   settings: privacy + "Microphone")
-        static let noMicrophone = Trouble(advice: "No microphone to listen with: plug one in and try again", settings: sound)
-        static let lostMicrophone = Trouble(advice: "Lost the microphone: try again", settings: sound)
-        static let dictationOff = Trouble(advice: "Turn on Dictation in Keyboard settings", settings: keyboard)
-        static let notNow = Trouble(advice: "Speech recognition isn't available right now: try again soon", settings: keyboard)
-        static let misheard = Trouble(advice: "Couldn't make that out: try again", settings: keyboard)
+        static let noMicrophone = Trouble(advice: "no microphone to listen with: plug one in and try again", settings: sound)
+        static let lostMicrophone = Trouble(advice: "lost the microphone: try again", settings: sound)
+        static let dictationOff = Trouble(advice: "turn on Dictation in Keyboard settings", settings: keyboard)
+        static let notNow = Trouble(advice: "speech recognition isn't available right now: try again soon", settings: keyboard)
+        static let misheard = Trouble(advice: "couldn't make that out: try again", settings: keyboard)
 
         /// Asking for either without saying why in Info.plist would end Oyl on the spot.
         static func undescribed(_ key: String) -> Trouble {

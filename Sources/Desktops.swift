@@ -776,7 +776,7 @@ final class DesktopsModel: ObservableObject {
 
     /// "Quit Safari", or with it on more than one desktop, "Quit Code (on 3 desktops)".
     nonisolated static func quitSays(_ name: String, desktops: Int) -> String {
-        "Quit \(name)" + (desktops > 1 ? " (on \(desktops) desktops)" : "")
+        "quit \(name)" + (desktops > 1 ? " (on \(desktops) desktops)" : "")
     }
 
     /// Whether an app can be quit from here: never Oyl itself, or the Finder.
@@ -1441,7 +1441,7 @@ private struct DeskSoundPicker: View {
         let own = model.soundOf(id)
         let choices: [ChimeVoice?] = [nil] + model.soundChoices().map { Optional($0) }
         VStack(alignment: .leading, spacing: midnight ? 2 : 0) {
-            Text(midnight ? "the sound of \(name)" : "Sound for \(name)")
+            Text(midnight ? "the sound of \(name)" : "sound for \(name)")
                 .font(midnight ? Midnight.italic(14) : .system(size: 11, weight: .semibold))
                 .foregroundStyle(midnight ? Midnight.silver.opacity(0.7) : .white.opacity(0.55))
                 .lineLimit(1)
@@ -1477,7 +1477,7 @@ private struct DeskSoundPicker: View {
                 }
             }
             .frame(width: 12)
-            Text(choice?.name ?? "Its app's sound")
+            Text(choice?.name ?? "its app's sound")
                 .font(midnight ? Midnight.font(.heading, size: 14.5, weight: picked ? .bold : .regular) : .system(size: 12.5, weight: picked ? .semibold : .regular))
                 .foregroundStyle(midnight ? Midnight.white.opacity(picked || lit ? 1 : 0.7) : .white.opacity(picked || lit ? 1 : 0.8))
                 .lineLimit(1)
@@ -1612,7 +1612,7 @@ private struct DeskRow: View {
             Spacer(minLength: 8)
             if showsActions {
                 if model.picksSounds {
-                    DeskAction(word: "sound", symbol: "speaker.wave.2", help: "Its sound when a Claude's done here") {
+                    DeskAction(word: "sound", symbol: "speaker.wave.2", help: "its sound when a Claude's done here") {
                         withAnimation(model.shuffle) { model.picking = model.picking == desk.id ? nil : desk.id }
                     }
                 }
@@ -1731,13 +1731,13 @@ private struct DeskRow: View {
                 model.pick(desk)
             }
         }, says: { app in
-            model.optionHeld && app.quittable ? "Option-click: " + DesktopsModel.quitSays(app.name, desktops: model.desktops(with: app.id)) : app.name
+            model.optionHeld && app.quittable ? "option-click: " + DesktopsModel.quitSays(app.name, desktops: model.desktops(with: app.id)) : app.name
         })
         .offset(x: midnight && lit ? 4 : 0)
     }
 
     private func takeOutButton(midnight: Bool) -> some View {
-        DeskAction(word: "take out", symbol: "minus.circle", help: "Take out of the group") {
+        DeskAction(word: "take out", symbol: "minus.circle", help: "take out of the group") {
             withAnimation(model.shuffle) { model.regroup(.out(desk: desk.id)) }
         }
     }
@@ -1784,14 +1784,14 @@ private struct DeskHeading: View {
                 .stroke(MissionMark.amber(theme).opacity(midnight ? 0.85 : 1),
                         style: StrokeStyle(lineWidth: midnight ? 1.2 : 2, lineCap: .round, dash: midnight ? [1, 3.5] : [4, 3]))
                 .frame(width: 18, height: 2)
-                .help("Its desktops aren't next to each other in Mission Control")
+                .help("its desktops aren't next to each other in Mission Control")
             }
             // Folded: agents at work on its desktops, and a sound that's just come from one of them.
             if group.folded, !renaming, model.atWork(inGroup: group.id) > 0 { DeskAtWork(count: model.atWork(inGroup: group.id)) }
             if group.folded, !renaming, let rang = model.rang(inGroup: group.id) { DeskRangMark(rang: rang) }
             Spacer(minLength: 8)
             if !renaming, model.dragging == nil, model.anchor == nil, model.hovered == id || model.selected == id {
-                DeskAction(word: "ungroup", symbol: "xmark", help: "Ungroup") {
+                DeskAction(word: "ungroup", symbol: "xmark", help: "ungroup") {
                     withAnimation(model.shuffle) { model.regroup(.ungroup(group: group.id)) }
                 }
             }
@@ -2108,7 +2108,7 @@ struct DeskRangMark: View {
     static func says(_ rang: DeskChimes.Rang, now: Date = Date()) -> String {
         let minutes = Int(now.timeIntervalSince(rang.at) / 60)
         let when = minutes < 1 ? "just now" : minutes == 1 ? "a minute ago" : "\(minutes) minutes ago"
-        return rang.kind == .waiting ? "A Claude here is waiting for you (\(when))" : "A Claude here finished (\(when))"
+        return rang.kind == .waiting ? "a Claude here is waiting for you (\(when))" : "a Claude here finished (\(when))"
     }
 }
 
@@ -2151,7 +2151,7 @@ struct DeskAtWork: View {
                     .foregroundStyle(tint.opacity(0.9))
             }
         }
-        .help(count == 1 ? "An agent's at work here" : "\(count) agents at work here")
+        .help(count == 1 ? "an agent's at work here" : "\(count) agents at work here")
     }
 }
 

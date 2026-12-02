@@ -374,7 +374,7 @@ private struct Moon: View {
                 .contentShape(Circle())
                 .onTapGesture { state.isPinned.toggle() }
                 .onHover { hover.isOn = $0 }
-                .help(pinned ? "Let Midnight Oyl close" : "Keep Midnight Oyl open")
+                .help(pinned ? "let Midnight Oyl close" : "keep Midnight Oyl open")
         }
         .frame(width: side, height: side)
         .position(moon.center)

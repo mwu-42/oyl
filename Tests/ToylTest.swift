@@ -90,8 +90,8 @@ enum ToylTest {
         check(ToylCommand.added(["id": "p", "made": "project", "name": "final essay", "list": "l"]) == .made("project", id: "p", name: "final essay"),
               "a project's")
         check(ToylCommand.added(["made": "list"]) == nil, "no id, nothing")
-        check(ToylCommand.Added.made("project", id: "p", name: "final essay").said == "Made the project “final essay”", "said: a project")
-        check(ToylCommand.Added.made("timer", id: "t", name: nil).said == "Timer started", "said: a timer")
+        check(ToylCommand.Added.made("project", id: "p", name: "final essay").said == "made the project “final essay”", "said: a project")
+        check(ToylCommand.Added.made("timer", id: "t", name: nil).said == "timer started", "said: a timer")
     }
 
     /// TickTick's shorthand for days, and a day said loosely: Oyl's own reading on toyl's list
@@ -400,19 +400,19 @@ enum ToylTest {
             check(settle { (json(file)["lists"] as? [[String: Any]] ?? []).contains { $0["id"] as? String == id && $0["name"] as? String == "groceries" } },
                   "/list makes a list in toyl's file")
         } else { check(false, "/list made a list: \(String(describing: groceries))") }
-        check(groceries?.said == "Made the list “groceries”", "and says so: \(groceries?.said ?? "nothing")")
+        check(groceries?.said == "made the list “groceries”", "and says so: \(groceries?.said ?? "nothing")")
         let group = store.addToInbox("/group school")
         check({ if case .made("group", _, "school")? = group { return true }; return false }(), "/group makes a group")
         let filter = store.addToInbox("/filter #cs due:week")
         check({ if case .made("filter", _, "#cs due:week")? = filter { return true }; return false }(), "/filter makes a filter, its query its name")
-        check(filter?.said == "Made the filter “#cs due:week”", "and says so")
+        check(filter?.said == "made the filter “#cs due:week”", "and says so")
         let timer = store.addToInbox("/timer 25m")
         check({ if case .made("timer", _, nil)? = timer { return true }; return false }(), "/timer alone starts a timer")
-        check(timer?.said == "Timer started", "and says so")
+        check(timer?.said == "timer started", "and says so")
         check(settle { ((json(file)["timers"] as? [[String: Any]]) ?? []).contains { $0["duration"] as? Int == 1500 } }, "a 25-minute timer in toyl's file")
         let noName = store.addToInbox("/list")
         check(noName == .refused("a list needs a name: /list groceries"), "/list with no name: toyl's no, its words: \(String(describing: noName))")
-        check(noName?.said == "A list needs a name: /list groceries", "said as a sentence")
+        check(noName?.said == "a list needs a name: /list groceries", "said as toyl says it")
         let event = store.addToInbox("/event lunch fri")
         check({ if case .refused(let why)? = event { return why.contains("toyl cal add") }; return false }(), "/event: toyl says where events go")
         store.readNow()

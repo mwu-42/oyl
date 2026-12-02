@@ -185,7 +185,7 @@ enum PhoneNetwork {
 
     /// The Mac's own name, as its Sharing settings have it.
     static var computerName: String {
-        (SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? Host.current().localizedName ?? "This Mac"
+        (SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? Host.current().localizedName ?? "this Mac"
     }
 
     /// The names a request may be sent to here: the Mac's local name, its tailnet one, its
@@ -333,12 +333,12 @@ final class PhoneServer: @unchecked Sendable {
     private func listen(on port: UInt16, tries: Int) {
         let parameters = NWParameters.tcp
         guard let number = NWEndpoint.Port(rawValue: port) else {
-            report(.failed("Couldn't listen"))
+            report(.failed("couldn't listen"))
             return
         }
         if let only { parameters.requiredLocalEndpoint = .hostPort(host: only, port: number) }
         guard let listener = try? (only == nil ? NWListener(using: parameters, on: number) : NWListener(using: parameters)) else {
-            report(.failed("Couldn't listen"))
+            report(.failed("couldn't listen"))
             return
         }
         self.listener = listener
@@ -401,9 +401,9 @@ final class PhoneServer: @unchecked Sendable {
             case .incomplete:
                 if isComplete || error != nil { connection.cancel() } else { self.receive(connection, received) }
             case .bad:
-                self.send(.text(400, "Bad request"), on: connection)
+                self.send(.text(400, "bad request"), on: connection)
             case .tooLarge:
-                self.send(.text(413, "Too large"), on: connection)
+                self.send(.text(413, "too large"), on: connection)
             case let .complete(request):
                 DispatchQueue.main.async {
                     let response = MainActor.assumeIsolated { self.respond(request) }

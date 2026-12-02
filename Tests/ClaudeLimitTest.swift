@@ -222,11 +222,11 @@ enum ClaudeLimitTest {
         check(tallied.weekly.reduce(0, +) == 4 && tallied.count(in: .year) == 4 && tallied.bars(.month).count == 30 && tallied.bars(.year).count == 53,
               "each week's, and the bars for each span")
         check(tallied.busiestIn[.week] == "oyl" && CommitRow.says(tallied, span: .week) == "4 past week · 3 today"
-              && CommitRow.says(CommitTimeline.Totals(repositories: 2), span: .month) == "None, the past month", "said, for a span")
+              && CommitRow.says(CommitTimeline.Totals(repositories: 2), span: .month) == "none, the past month", "said, for a span")
         check(Calendar.current.component(.weekday, from: CommitTimeline.since(noon)) == 1, "read from a Sunday, as the grid's weeks begin")
-        check(CommitRow.says(tallied) == "3 today · 3 last 5 h" && CommitRow.says(nil) == "Reading git…"
-              && CommitRow.says(CommitTimeline.Totals(repositories: 0)) == "No repositories yet"
-              && CommitRow.says(CommitTimeline.Totals(repositories: 3)) == "None today", "said")
+        check(CommitRow.says(tallied) == "3 today · 3 last 5 h" && CommitRow.says(nil) == "reading git…"
+              && CommitRow.says(CommitTimeline.Totals(repositories: 0)) == "no repositories yet"
+              && CommitRow.says(CommitTimeline.Totals(repositories: 3)) == "none today", "said")
 
         // From git itself, in a scratch repository.
         let repo = FileManager.default.temporaryDirectory.appendingPathComponent("oyl-commits-\(getpid())", isDirectory: true)

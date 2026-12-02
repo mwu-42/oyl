@@ -306,7 +306,7 @@ final class ClaudeLimit: ObservableObject {
     /// `account`'s ("87% of your personal account's 5-hour window used"), if it's one of several.
     nonisolated static func describe(_ reading: Reading, account: ClaudeAccount? = nil) -> String {
         let whose = account.map { "your \($0.name) account's" } ?? "Claude's"
-        guard reading.going else { return "No 5-hour window going (\(whose)): the next starts with your next prompt" }
+        guard reading.going else { return "no 5-hour window going (\(whose)): the next starts with your next prompt" }
         let used = "\(reading.percent)% of \(whose) 5-hour window used"
         guard let resets = reading.resets else { return used }
         let formatter = DateFormatter()

@@ -289,7 +289,7 @@ final class ClaudeAppChats: @unchecked Sendable {
     /// "Planning a trip - Claude" → "Planning a trip"; just "Claude" → "Chat".
     private static func chatName(_ title: String) -> String {
         let name = title.hasSuffix(" - Claude") ? String(title.dropLast(" - Claude".count)) : title
-        return name.isEmpty || name == "Claude" ? "Chat" : name
+        return name.isEmpty || name == "Claude" ? "chat" : name
     }
 
     private static func text(_ element: AXUIElement, _ attribute: String) -> String? {

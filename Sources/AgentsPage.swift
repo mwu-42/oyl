@@ -35,19 +35,19 @@ struct OylsPage: View {
                 // Moyls are only ever up in the band's sky, so there's no bar behind them to dim;
                 // and Midnight Oyl shows the camera always, so it has no camera page to turn on.
                 if !midnight {
-                    option("Dim the bar", isOn: state.dimsMenuBar) { state.dimsMenuBar.toggle() }
+                    option("dim the bar", isOn: state.dimsMenuBar) { state.dimsMenuBar.toggle() }
                 }
-                option(midnight ? "Bedtime Moyl" : "Bedtime Oyl", isOn: bedtime.isEnabled) { bedtime.isEnabled.toggle() }
-                option("Countdowns", isOn: state.showsCountdowns) { state.showsCountdowns.toggle() }
+                option(midnight ? "bedtime Moyl" : "bedtime Oyl", isOn: bedtime.isEnabled) { bedtime.isEnabled.toggle() }
+                option("countdowns", isOn: state.showsCountdowns) { state.showsCountdowns.toggle() }
                 if !midnight {
-                    option("Mirror", isOn: state.showsMirror) { state.showsMirror.toggle() }
+                    option("mirror", isOn: state.showsMirror) { state.showsMirror.toggle() }
                 }
             }
             HStack(spacing: 16) {
                 // (The look's switch is at the open notch's top right, always.)
                 // Staying open on display (as clicking its moon does): Midnight Oyl's alone.
                 if midnight {
-                    option("Stay open", isOn: state.isPinned) { state.isPinned.toggle() }
+                    option("stay open", isOn: state.isPinned) { state.isPinned.toggle() }
                 }
                 Spacer(minLength: 0)
                 // (Everything else is on the settings tab, the last.)
@@ -56,14 +56,14 @@ struct OylsPage: View {
                     HStack(spacing: 5) {
                         Image(systemName: "power")
                             .notchSymbol(size: 11, weight: .semibold)
-                        Text("Turn off Oyl")
+                        Text("turn off Oyl")
                             .notchFont(size: 11, weight: .medium)
                     }
                     .foregroundStyle(.white.opacity(0.55))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle())
-                .help("Quit Oyl and keep it from opening at login, till you open it again. To switch it off for a while instead, tap control three times")
+                .help("quit Oyl and keep it from opening at login, till you open it again. to switch it off for a while instead, tap control three times")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -108,13 +108,13 @@ struct OylsPage: View {
             Image(systemName: "sparkle.magnifyingglass")
                 .notchSymbol(size: 10, weight: .semibold)
                 .foregroundStyle(.white.opacity(0.7))
-            Text("\(agent.name) seems to use AI. Watch it as an agent?")
+            Text("\(agent.name) seems to use AI. watch it as an agent?")
                 .notchFont(size: 11)
                 .foregroundStyle(.white.opacity(0.55))
                 .lineLimit(1)
             Spacer(minLength: 8)
             Button { radar.decline(agent) } label: {
-                Text("No")
+                Text("no")
                     .notchFont(size: 11, weight: .semibold)
                     .padding(.horizontal, 10)
                     .frame(height: 20)
@@ -123,7 +123,7 @@ struct OylsPage: View {
             }
             .buttonStyle(PressableStyle())
             Button { radar.add(agent) } label: {
-                Text("Watch")
+                Text("watch")
                     .notchFont(size: 11, weight: .semibold)
                     .padding(.horizontal, 10)
                     .frame(height: 20)
@@ -142,12 +142,12 @@ struct OylsPage: View {
             Image(systemName: "bubble.left.fill")
                 .notchSymbol(size: 10, weight: .semibold)
                 .foregroundStyle(theme.tint(Oyl.hatOrange))
-            Text("Show chats from the Claude app too")
+            Text("show chats from the Claude app too")
                 .notchFont(size: 11)
                 .foregroundStyle(.white.opacity(0.55))
             Spacer(minLength: 8)
             Button(action: agents.allowChats) {
-                Text("Allow")
+                Text("allow")
                     .notchFont(size: 11, weight: .semibold)
                     .padding(.horizontal, 10)
                     .frame(height: 20)
@@ -181,7 +181,7 @@ struct OylsPage: View {
         // Kept a day, so if not today, yesterday.
         let day = Calendar.current.isDateInToday(expired.ended) ? "" : "yesterday "
         return OylRow(title: expired.title, tag: ReminderParser.spell(expired.duration).text,
-                      subtitle: "Went off \(day)at \(expired.ended.formatted(date: .omitted, time: .shortened)). Click to run it again") {
+                      subtitle: "went off \(day)at \(expired.ended.formatted(date: .omitted, time: .shortened)). click to run it again") {
             Oyl(activity: .done, skin: Oyl.timer(1))
         }
     }
@@ -217,13 +217,13 @@ struct OylsPage: View {
                 let artist = nowPlaying.artist(of: track)
                 return artist.isEmpty && listening == .reading ? track.album : artist
             } ?? ""
-            OylRow(title: nowPlaying.track?.title ?? "Music", tag: listening == .reading ? "Reading" : listening == .singing ? "Singing" : "DJ",
+            OylRow(title: nowPlaying.track?.title ?? "music", tag: listening == .reading ? "reading" : listening == .singing ? "singing" : "DJ",
                    subtitle: by) {
                 Oyl(duty: .music(cover: cover, listening: listening))
             }
         case .timer(let timer):
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                OylRow(title: timer.title, subtitle: (timer.isRunning ? "" : "Paused · ")
+                OylRow(title: timer.title, subtitle: (timer.isRunning ? "" : "paused · ")
                        + "\(ReminderTimer.format(timer.remaining(at: context.date))) left") {
                     Oyl(duty: .timer(timer))
                 }
@@ -233,21 +233,21 @@ struct OylsPage: View {
                 OylRow(title: "Amphetamine", subtitle: awakeStatus(at: context.date)) { Oyl(duty: .awake(awake.mode ?? .indefinitely)) }
             }
         case .hangout:
-            OylRow(title: "Oyl", subtitle: "Hanging out, nothing else going on") { Oyl(hangingOut: true) }
+            OylRow(title: "Oyl", subtitle: "hanging out, nothing else going on") { Oyl(hangingOut: true) }
         case .battery(let status):
             switch status {
             case .tired(let percent):
-                OylRow(title: "Battery", subtitle: "Running low, \(percent)%. Plug in!") { Oyl(duty: .battery(status)) }
+                OylRow(title: "battery", subtitle: "running low, \(percent)%. plug in!") { Oyl(duty: .battery(status)) }
             case .recharging(let percent):
-                OylRow(title: "Battery", subtitle: "Recharging, \(percent)%") { Oyl(duty: .battery(status)) }
+                OylRow(title: "battery", subtitle: "recharging, \(percent)%") { Oyl(duty: .battery(status)) }
             }
         case .bedtime(let stage):
-            OylRow(title: "Bedtime", subtitle: stage == .candle ? "Up past midnight, with a candle"
-                   : stage == .bed ? "In bed since 1 am" : "Telling you to go to bed") { Oyl(duty: .bedtime(stage)) }
+            OylRow(title: "bedtime", subtitle: stage == .candle ? "up past midnight, with a candle"
+                   : stage == .bed ? "in bed since 1 am" : "telling you to go to bed") { Oyl(duty: .bedtime(stage)) }
         case .selfie(let selfie):
-            OylRow(title: "Selfie", subtitle: "Just taken. Click to open it") { Oyl(duty: .selfie(selfie.image)) }
+            OylRow(title: "selfie", subtitle: "just taken. click to open it") { Oyl(duty: .selfie(selfie.image)) }
         case .notes(let app):
-            OylRow(title: app, tag: "Notes", subtitle: "Taking notes on what's being said") { Oyl(duty: .notes(app: app)) }
+            OylRow(title: app, tag: "notes", subtitle: "taking notes on what's being said") { Oyl(duty: .notes(app: app)) }
         }
     }
 
@@ -260,9 +260,9 @@ struct OylsPage: View {
 
     private func awakeStatus(at date: Date) -> String {
         switch awake.mode {
-        case .until(let end)?: return "Keeping your Mac awake · \(ReminderTimer.format(end.timeIntervalSince(date))) left"
-        case .whileRunning(_, let name)?: return "Keeping your Mac awake while \(name) is open"
-        case .indefinitely?, nil: return "Keeping your Mac awake until you stop it"
+        case .until(let end)?: return "keeping your Mac awake · \(ReminderTimer.format(end.timeIntervalSince(date))) left"
+        case .whileRunning(_, let name)?: return "keeping your Mac awake while \(name) is open"
+        case .indefinitely?, nil: return "keeping your Mac awake until you stop it"
         }
     }
 }

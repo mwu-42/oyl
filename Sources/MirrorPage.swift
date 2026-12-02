@@ -17,7 +17,7 @@ struct MirrorPage: View {
                     Image(systemName: "video.slash.fill")
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.4))
-                    Button("Allow the camera in Settings") {
+                    Button("allow the camera in Settings") {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera") {
                             NSWorkspace.shared.open(url)
                         }

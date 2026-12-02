@@ -18,16 +18,16 @@ enum AgentActivity: Equatable, Sendable {
 
     var title: String {
         switch self {
-        case .idle: return "Idle"
-        case .thinking: return "Thinking"
-        case .coding: return "Writing code"
-        case .running: return "Running a command"
-        case .reading: return "Reading"
-        case .browsing: return "Browsing the web"
-        case .delegating: return "Working with a subagent"
-        case .writing: return "Writing a reply"
-        case .waiting: return "Waiting for you"
-        case .done: return "Done"
+        case .idle: return "idle"
+        case .thinking: return "thinking"
+        case .coding: return "writing code"
+        case .running: return "running a command"
+        case .reading: return "reading"
+        case .browsing: return "browsing the web"
+        case .delegating: return "working with a subagent"
+        case .writing: return "writing a reply"
+        case .waiting: return "waiting for you"
+        case .done: return "done"
         }
     }
 
@@ -729,11 +729,11 @@ enum AgentInbox {
         case "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "SubagentStop":
             return (.thinking, nil)
         case "PreCompact":
-            return (.thinking, "Compacting the conversation")
+            return (.thinking, "compacting the conversation")
         case "PreToolUse":
             return tool(hook["tool_name"] as? String ?? "", hook["tool_input"] as? [String: Any] ?? [:])
         case "PermissionRequest":
-            return (.waiting, (hook["tool_name"] as? String).map { "Asking to use \(toolName($0))" })
+            return (.waiting, (hook["tool_name"] as? String).map { "asking to use \(toolName($0))" })
         case "Notification":
             // Permission prompts are announced here too. "Waiting for your input" only means
             // it's idle, which it already shows.
@@ -742,7 +742,7 @@ enum AgentInbox {
         case "Stop":
             return (.done, nil)
         case "StopFailure":
-            return (.done, "Stopped on an error")
+            return (.done, "stopped on an error")
         default:
             return nil
         }
@@ -753,29 +753,29 @@ enum AgentInbox {
         let firstLine = { (text: String?) in text?.split(whereSeparator: \.isNewline).first.map(String.init) }
         switch name {
         case "Edit", "MultiEdit", "NotebookEdit":
-            return (.coding, file.map { "Editing \($0)" })
+            return (.coding, file.map { "editing \($0)" })
         case "Write":
-            return (.coding, file.map { "Writing \($0)" })
+            return (.coding, file.map { "writing \($0)" })
         case "Bash", "PowerShell":
-            return (.running, firstLine(input["description"] as? String) ?? firstLine(input["command"] as? String).map { "Running \($0)" })
+            return (.running, firstLine(input["description"] as? String) ?? firstLine(input["command"] as? String).map { "running \($0)" })
         case "Read":
-            return (.reading, file.map { "Reading \($0)" })
+            return (.reading, file.map { "reading \($0)" })
         case "Grep", "Glob":
-            return (.reading, (input["pattern"] as? String).map { "Searching for \($0)" })
+            return (.reading, (input["pattern"] as? String).map { "searching for \($0)" })
         case "WebFetch":
-            return (.browsing, (input["url"] as? String).flatMap { URL(string: $0)?.host }.map { "Reading \($0)" })
+            return (.browsing, (input["url"] as? String).flatMap { URL(string: $0)?.host }.map { "reading \($0)" })
         case "WebSearch":
-            return (.browsing, (input["query"] as? String).map { "Searching for “\($0)”" })
+            return (.browsing, (input["query"] as? String).map { "searching for “\($0)”" })
         case "Task", "Agent":
             return (.delegating, firstLine(input["description"] as? String))
         case "AskUserQuestion":
-            return (.waiting, "Has a question for you")
+            return (.waiting, "has a question for you")
         case "ExitPlanMode":
-            return (.waiting, "Has a plan for you to review")
+            return (.waiting, "has a plan for you to review")
         case "TodoWrite":
-            return (.thinking, "Planning")
+            return (.thinking, "planning")
         default:
-            return (.thinking, "Using \(toolName(name))")
+            return (.thinking, "using \(toolName(name))")
         }
     }
 

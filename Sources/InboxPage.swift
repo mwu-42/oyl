@@ -96,8 +96,8 @@ struct InboxLayout: View {
                         .transition(.opacity)
                 }
                 if !tod.isAvailable {
-                    hint(tod.source == .toyl ? "toyl's list can't be read just now. It's back as soon as it can be."
-                         : "Oyl adds to toyl's inbox, or tod's. Install one, and its inbox is here.")
+                    hint(tod.source == .toyl ? "toyl's list can't be read just now. it's back as soon as it can be."
+                         : "Oyl adds to toyl's inbox, or tod's. install one, and its inbox is here.")
                 } else if tasks.isEmpty, tod.allLists.isEmpty {
                     hint(emptyHint)
                 } else if Self.height(rows: tasks.count) + Self.allHeight(tod.allLists, open: open) <= listHeight + 0.5 {
@@ -119,7 +119,7 @@ struct InboxLayout: View {
             Image(systemName: "tray.and.arrow.down.fill")
                 .notchSymbol(size: 11, weight: .semibold)
                 .foregroundStyle(.white)
-            ReminderField(text: $draft.value, placeholder: "Add to the inbox…   “essay fri 5pm”, “#cs”",
+            ReminderField(text: $draft.value, placeholder: "add to the inbox…   “essay fri 5pm”, “#cs”",
                           onSubmit: submit, onCancel: cancel)
             if !draft.value.isEmpty {
                 Image(systemName: "return")
@@ -151,8 +151,8 @@ struct InboxLayout: View {
 
     private var emptyHint: String {
         tod.source == .toyl
-            ? "Nothing in the inbox. Type a task and Return: “essay fri 5pm”, “#cs” to put it in a list, or “/list groceries” to make one."
-            : "Nothing in the inbox. Type a task and Return: “essay fri 5pm”, or “#cs” to put it in a list."
+            ? "nothing in the inbox. type a task and Return: “essay fri 5pm”, “#cs” to put it in a list, or “/list groceries” to make one."
+            : "nothing in the inbox. type a task and Return: “essay fri 5pm”, or “#cs” to put it in a list."
     }
 
     /// The inbox's (or, with none, the hint), then toyl's all part under it.
@@ -165,7 +165,7 @@ struct InboxLayout: View {
             }
             let all = tod.allLists
             if !all.isEmpty {
-                Text("All")
+                Text("all")
                     .notchFont(size: 10, weight: .semibold, role: .label)
                     .foregroundStyle(.white.opacity(0.45))
                     .frame(height: 18, alignment: .bottom)
@@ -214,7 +214,7 @@ struct InboxLayout: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(opened ? "Fold \(list.name) away" : "Open \(list.name) out: its \(count) open task\(count == 1 ? "" : "s")")
+        .help(opened ? "fold \(list.name) away" : "open \(list.name) out: its \(count) open task\(count == 1 ? "" : "s")")
     }
 
     private func submit() {
@@ -281,13 +281,13 @@ private struct InboxRow: View {
                     .contentShape(Circle())
             }
             .buttonStyle(PressableStyle())
-            .help("Done")
+            .help("done")
             if let mark = task.mark {
                 Image(systemName: mark)
                     .notchSymbol(size: 8.5, weight: .semibold)
                     .foregroundStyle(.white.opacity(checked.value ? 0.3 : 0.5))
-                    .help(mark == "envelope" ? "From an email, pulled in by toyl"
-                          : mark == "calendar" ? "From a class on your calendar, brought in by toyl" : "An assignment from Canvas, brought in by toyl")
+                    .help(mark == "envelope" ? "from an email, pulled in by toyl"
+                          : mark == "calendar" ? "from a class on your calendar, brought in by toyl" : "an assignment from Canvas, brought in by toyl")
             }
             Text(task.title)
                 .notchFont(size: 12)

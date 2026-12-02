@@ -111,11 +111,11 @@ struct BedtimeAlert: View {
                 .frame(width: 34, height: 34)
                 .background(Circle().fill(moon.opacity(0.16)))
             VStack(alignment: .leading, spacing: 1) {
-                Text("Time for bed")
+                Text("time for bed")
                     .notchFont(size: 13, weight: .semibold)
                     .foregroundStyle(.white)
                 TimelineView(.everyMinute) { context in
-                    Text("It's \(context.date.formatted(date: .omitted, time: .shortened)). Oyl's up waiting for you to sleep")
+                    Text("it's \(context.date.formatted(date: .omitted, time: .shortened)). Oyl's up waiting for you to sleep")
                         .notchFont(size: 10.5)
                         .foregroundStyle(.white.opacity(0.6))
                         .lineLimit(1)
@@ -123,7 +123,7 @@ struct BedtimeAlert: View {
             }
             Spacer(minLength: 8)
             pill("15 more min", foreground: .white, background: .white.opacity(0.14), bright: false, action: bedtime.snooze)
-            pill("Going to bed", foreground: .black, background: Self.moon, action: bedtime.dismiss)
+            pill("going to bed", foreground: .black, background: Self.moon, action: bedtime.dismiss)
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)

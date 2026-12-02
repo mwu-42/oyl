@@ -41,7 +41,7 @@ private struct SettingsMenu<Items: View>: ViewModifier {
         content.contextMenu {
             items
             Divider()
-            Button("Settings…") { openSettings(section) }
+            Button("settings…") { openSettings(section) }
         }
     }
 }
@@ -72,17 +72,17 @@ struct PageMenu {
 
     static func name(of page: NotchPage) -> String {
         switch page {
-        case .music: return "Music"
-        case .timers: return "Timers"
-        case .inbox: return "Inbox"
-        case .awake: return "Awake"
+        case .music: return "music"
+        case .timers: return "timers"
+        case .inbox: return "inbox"
+        case .awake: return "awake"
         case .activity: return "MacBook"
         case .usage: return "Claude"
         case .github: return "GitHub"
         case .pc: return "PC"
         case .agents: return "Oyls"
-        case .mirror: return "Mirror"
-        case .settings: return "Settings"
+        case .mirror: return "mirror"
+        case .settings: return "settings"
         }
     }
 }

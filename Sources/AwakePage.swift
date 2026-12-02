@@ -22,7 +22,7 @@ struct AwakePage: View {
                     .frame(width: 34, height: 34)
                     .background(Circle().fill((awake.isActive ? tint : Color.white).opacity(0.14)))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(awake.isActive ? "Keeping your Mac awake" : "Sleeping as usual")
+                    Text(awake.isActive ? "keeping your Mac awake" : "sleeping as usual")
                         .notchFont(size: 13, weight: .semibold)
                         .foregroundStyle(.white)
                     status
@@ -36,7 +36,7 @@ struct AwakePage: View {
                     HStack(spacing: 4) {
                         Image(systemName: "moon.fill")
                             .notchSymbol(size: 10, weight: .semibold)
-                        Text("Screen off")
+                        Text("screen off")
                             .notchFont(size: 12, weight: .medium)
                             .lineLimit(1)
                     }
@@ -47,10 +47,10 @@ struct AwakePage: View {
                 }
                 .buttonStyle(PressableStyle())
                 .fixedSize()
-                .help("Put the screen to sleep now (the Mac stays awake if it's being kept awake)")
+                .help("put the screen to sleep now (the Mac stays awake if it's being kept awake)")
                 if awake.isActive {
                     Button(action: awake.stop) {
-                        Text("Stop")
+                        Text("stop")
                             .notchFont(size: 12, weight: .semibold)
                             .padding(.horizontal, 14)
                             .frame(height: 26)
@@ -64,14 +64,14 @@ struct AwakePage: View {
 
             HStack(spacing: 6) {
                 chip(symbol: "clock.fill", title: "1 hour", selected: awake.length == AwakeManager.usual, action: awake.startUsual)
-                chip(symbol: "infinity", title: "Until I stop", selected: awake.mode == .indefinitely) {
+                chip(symbol: "infinity", title: "until I stop", selected: awake.mode == .indefinitely) {
                     awake.start(.indefinitely)
                 }
                 HStack(spacing: 6) {
                     Image(systemName: "clock")
                         .notchSymbol(size: 10, weight: .semibold)
                         .foregroundStyle(.white.opacity(0.6))
-                    ReminderField(text: $draft.value, placeholder: isTimed ? "For… e.g. 2h, or +30m" : "For… e.g. 2h",
+                    ReminderField(text: $draft.value, placeholder: isTimed ? "for… e.g. 2h, or +30m" : "for… e.g. 2h",
                                   onSubmit: submit, onCancel: finish)
                 }
                 .padding(.horizontal, 10)
@@ -82,24 +82,24 @@ struct AwakePage: View {
 
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
                 GridRow {
-                    option("Screen may sleep", isOn: awake.displayMaySleep,
-                           help: "Only the Mac's kept awake; the screen sleeps (and locks) as it's set to") {
+                    option("screen may sleep", isOn: awake.displayMaySleep,
+                           help: "only the Mac's kept awake; the screen sleeps (and locks) as it's set to") {
                         awake.displayMaySleep.toggle()
                     }
-                    option("Stop at \(AwakeManager.batteryFloor)% battery", isOn: awake.stopOnLowBattery,
-                           help: "On battery, at \(AwakeManager.batteryFloor)% or if the battery can't be read. It always stops if your Mac gets critically hot") {
+                    option("stop at \(AwakeManager.batteryFloor)% battery", isOn: awake.stopOnLowBattery,
+                           help: "on battery, at \(AwakeManager.batteryFloor)% or if the battery can't be read. it always stops if your Mac gets critically hot") {
                         awake.stopOnLowBattery.toggle()
                     }
                 }
                 .frame(height: 18)
                 GridRow {
-                    option("Mute speakers when shut", isOn: awake.muteWhenShut,
-                           help: "While the lid's down, the Mac's own speakers are quiet; headphones and AirPods aren't touched") {
+                    option("mute speakers when shut", isOn: awake.muteWhenShut,
+                           help: "while the lid's down, the Mac's own speakers are quiet; headphones and AirPods aren't touched") {
                         awake.muteWhenShut.toggle()
                     }
                     option(awake.installingLowPower ? "Low Power Mode…" : "Low Power Mode when shut", isOn: awake.lowPowerWhenShut,
-                           help: "On battery: while the lid's down, under \(AwakeManager.lowPowerFloor)%, or while your Mac's running hot. "
-                               + (awake.lowPowerHelperInstalled ? "Off again after" : "Needs your password once")) {
+                           help: "on battery: while the lid's down, under \(AwakeManager.lowPowerFloor)%, or while your Mac's running hot. "
+                               + (awake.lowPowerHelperInstalled ? "off again after" : "needs your password once")) {
                         awake.setLowPower(!awake.lowPowerWhenShut)
                     }
                 }
@@ -117,12 +117,12 @@ struct AwakePage: View {
         case nil:
             // Stopped by itself lately (the battery, the heat): why, till it's started again.
             if let stopped = awake.stopped, Date().timeIntervalSince(stopped.at) < 12 * 3600 {
-                Text("Stopped at \(stopped.at.formatted(date: .omitted, time: .shortened)) · \(stopped.reason)")
+                Text("stopped at \(stopped.at.formatted(date: .omitted, time: .shortened)) · \(stopped.reason)")
             } else {
-                Text("Choose how long to stay awake")
+                Text("choose how long to stay awake")
             }
         case .indefinitely:
-            Text("Until you stop it" + lid)
+            Text("until you stop it" + lid)
         case .until(let end):
             let aligned = end.addingTimeInterval(-max(end.timeIntervalSinceNow, 0).rounded(.up))
             TimelineView(.periodic(from: aligned, by: 1)) { context in
@@ -133,7 +133,7 @@ struct AwakePage: View {
                 Text("\(ReminderTimer.format(end.timeIntervalSince(context.date))) left · until " + until + lid)
             }
         case .whileRunning(_, let name):
-            Text("While \(name) is open" + lid)
+            Text("while \(name) is open" + lid)
         }
     }
 
@@ -149,7 +149,7 @@ struct AwakePage: View {
 
     private var appTitle: String {
         if case .whileRunning(_, let name) = awake.mode { return name }
-        return "While an app is open"
+        return "while an app is open"
     }
 
     private func chip(symbol: String, title: String, selected: Bool, action: @escaping () -> Void) -> some View {

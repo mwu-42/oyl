@@ -163,5 +163,5 @@ enum Haptics {
 /// Oyl's name, and what it stands for.
 enum Motto {
     static let name = "Oyl"
-    static let words = "Own your life"
+    static let words = "own your life"
 }

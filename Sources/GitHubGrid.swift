@@ -457,19 +457,19 @@ struct ContributionsRow: View {
 
     private var noteText: String {
         switch trouble {
-        case .noTool: return "Install GitHub's gh tool and sign in with gh auth login for your contributions here"
-        case .signedOut: return "Sign in with gh auth login in a terminal for your contributions here"
-        case .failed: return "Couldn't reach GitHub just now"
-        case nil: return reading ? "Reading your contributions from GitHub…" : "Your contributions come from GitHub"
+        case .noTool: return "install GitHub's gh tool and sign in with gh auth login for your contributions here"
+        case .signedOut: return "sign in with gh auth login in a terminal for your contributions here"
+        case .failed: return "couldn't reach GitHub just now"
+        case nil: return reading ? "reading your contributions from GitHub…" : "your contributions come from GitHub"
         }
     }
 
     private var help: String {
-        guard grid != nil else { return "Your GitHub contributions, read with GitHub's gh tool" }
+        guard grid != nil else { return "your GitHub contributions, read with GitHub's gh tool" }
         switch trouble {
-        case .signedOut: return "As last read: gh is signed out now. Click a day to see it on GitHub"
-        case .failed, .noTool: return "As last read: GitHub couldn't be reached just now. Click a day to see it on GitHub"
-        case nil: return "Your GitHub contributions, the \(span.said). Click a day to see what you did on GitHub"
+        case .signedOut: return "as last read: gh is signed out now. click a day to see it on GitHub"
+        case .failed, .noTool: return "as last read: GitHub couldn't be reached just now. click a day to see it on GitHub"
+        case nil: return "your GitHub contributions, the \(span.said). click a day to see what you did on GitHub"
         }
     }
 

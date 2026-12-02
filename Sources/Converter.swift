@@ -28,16 +28,16 @@ enum FileFormat: String, CaseIterable, Identifiable {
         case .wav: return "WAV"
         case .aiff: return "AIFF"
         case .flac: return "FLAC"
-        case .text: return "Plain text"
-        case .rtf: return "Rich text (RTF)"
-        case .html: return "Web page (HTML)"
+        case .text: return "plain text"
+        case .rtf: return "rich text (RTF)"
+        case .html: return "web page (HTML)"
         case .docx: return "Word (DOCX)"
         case .odt: return "OpenDocument (ODT)"
         case .json: return "JSON"
-        case .plist: return "Property list"
+        case .plist: return "property list"
         case .csv: return "CSV"
         case .zip: return "Zip"
-        case .unzipped: return "Unzipped folder"
+        case .unzipped: return "unzipped folder"
         }
     }
 
@@ -188,7 +188,7 @@ enum Converter {
         case .json, .plist, .csv:
             try data(url, kind: kind, to: format, at: output)
         case .folder, .archive, .other:
-            throw Failure(reason: "Can't make that into \(format.name)")
+            throw Failure(reason: "can't make that into \(format.name)")
         }
         return output
     }
@@ -207,7 +207,7 @@ enum Converter {
                 continue
             }
         }
-        throw Failure(reason: "Couldn't save it anywhere")
+        throw Failure(reason: "couldn't save it anywhere")
     }
 
     /// "Name.ext", or "Name 2.ext", and so on, whichever's free.
@@ -228,16 +228,16 @@ enum Converter {
     /// Re-encoded the right way up, without the original's metadata (where it was taken, and so
     /// on). JPEG and BMP have no transparency, so a window's shadow goes onto white, not black.
     private static func image(_ url: URL, to format: FileFormat, at output: URL) throws {
-        guard let type = format.type else { throw Failure(reason: "Can't make that into \(format.name)") }
+        guard let type = format.type else { throw Failure(reason: "can't make that into \(format.name)") }
         var picture = try upright(url)
         if format == .jpeg || format == .bmp { picture = try flattened(picture.image).map { (image: $0, dpi: picture.dpi) } ?? picture }
         guard let destination = CGImageDestinationCreateWithURL(output as CFURL, type.identifier as CFString, 1, nil) else {
-            throw Failure(reason: "This Mac can't write \(format.name)")
+            throw Failure(reason: "this Mac can't write \(format.name)")
         }
         let properties: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.9,
                                            kCGImagePropertyDPIWidth: picture.dpi, kCGImagePropertyDPIHeight: picture.dpi]
         CGImageDestinationAddImage(destination, picture.image, properties as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else { throw Failure(reason: "Couldn't write the \(format.name)") }
+        guard CGImageDestinationFinalize(destination) else { throw Failure(reason: "couldn't write the \(format.name)") }
     }
 
     /// The picture's first frame, turned upright, and its resolution. What ImageIO can't read (an
@@ -254,10 +254,10 @@ enum Converter {
                 return (image, properties[kCGImagePropertyDPIWidth] as? Double ?? 72)
             }
         }
-        guard let drawn = NSImage(contentsOf: url) else { throw Failure(reason: "Couldn't read the picture") }
+        guard let drawn = NSImage(contentsOf: url) else { throw Failure(reason: "couldn't read the picture") }
         var rect = NSRect(origin: .zero, size: drawn.size)
         guard let image = drawn.cgImage(forProposedRect: &rect, context: nil, hints: nil) else {
-            throw Failure(reason: "Couldn't read the picture")
+            throw Failure(reason: "couldn't read the picture")
         }
         return (image, 72 * Double(image.width) / max(Double(drawn.size.width), 1))
     }
@@ -280,39 +280,39 @@ enum Converter {
         let picture = try upright(url)
         let points = NSSize(width: CGFloat(picture.image.width) * 72 / picture.dpi, height: CGFloat(picture.image.height) * 72 / picture.dpi)
         guard let page = PDFPage(image: NSImage(cgImage: picture.image, size: points)) else {
-            throw Failure(reason: "Couldn't make the page")
+            throw Failure(reason: "couldn't make the page")
         }
         let document = PDFDocument()
         document.insert(page, at: 0)
-        guard document.write(to: output) else { throw Failure(reason: "Couldn't write the PDF") }
+        guard document.write(to: output) else { throw Failure(reason: "couldn't write the PDF") }
     }
 
     /// A PDF's pages as pictures, at twice their size: a TIFF holds them all; PNGs and JPEGs go
     /// one a page, in a folder, unless there's just the one.
     private static func pages(of url: URL, as format: FileFormat, named base: String, in work: URL) throws -> URL {
         guard let document = PDFDocument(url: url), document.pageCount > 0, let type = format.type, let ext = format.fileExtension else {
-            throw Failure(reason: "Couldn't read the PDF")
+            throw Failure(reason: "couldn't read the PDF")
         }
         func render(_ index: Int) throws -> CGImage {
-            guard let page = document.page(at: index) else { throw Failure(reason: "Couldn't read page \(index + 1)") }
+            guard let page = document.page(at: index) else { throw Failure(reason: "couldn't read page \(index + 1)") }
             let bounds = page.bounds(for: .mediaBox)
             let turned = page.rotation % 180 != 0
             let size = NSSize(width: (turned ? bounds.height : bounds.width) * 2, height: (turned ? bounds.width : bounds.height) * 2)
             let thumbnail = page.thumbnail(of: size, for: .mediaBox)
             var rect = NSRect(origin: .zero, size: size)
             guard let image = thumbnail.cgImage(forProposedRect: &rect, context: nil, hints: nil) else {
-                throw Failure(reason: "Couldn't draw page \(index + 1)")
+                throw Failure(reason: "couldn't draw page \(index + 1)")
             }
             return try flattened(image) ?? image
         }
         func write(_ indices: [Int], to output: URL) throws {
             guard let destination = CGImageDestinationCreateWithURL(output as CFURL, type.identifier as CFString, indices.count, nil) else {
-                throw Failure(reason: "This Mac can't write \(format.name)")
+                throw Failure(reason: "this Mac can't write \(format.name)")
             }
             let properties: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.9,
                                                kCGImagePropertyDPIWidth: 144, kCGImagePropertyDPIHeight: 144]
             for index in indices { CGImageDestinationAddImage(destination, try render(index), properties as CFDictionary) }
-            guard CGImageDestinationFinalize(destination) else { throw Failure(reason: "Couldn't write the \(format.name)") }
+            guard CGImageDestinationFinalize(destination) else { throw Failure(reason: "couldn't write the \(format.name)") }
         }
         let all = Array(0..<document.pageCount)
         if format == .tiff || all.count == 1 {
@@ -343,7 +343,7 @@ enum Converter {
             let data = try text.data(from: NSRange(location: 0, length: text.length), documentAttributes: [.documentType: types[format]!])
             try data.write(to: output)
         default:
-            throw Failure(reason: "Can't make that into \(format.name)")
+            throw Failure(reason: "can't make that into \(format.name)")
         }
     }
 
@@ -351,7 +351,7 @@ enum Converter {
     private static func read(_ url: URL, kind: Kind) throws -> NSAttributedString {
         if kind == .pdf {
             guard let text = PDFDocument(url: url)?.selectionForEntireDocument?.attributedString else {
-                throw Failure(reason: "There's no text in it")
+                throw Failure(reason: "there's no text in it")
             }
             return text
         }
@@ -440,7 +440,7 @@ enum Converter {
         let operation = NSPrintOperation(view: view, printInfo: info)
         operation.showsPrintPanel = false
         operation.showsProgressPanel = false
-        guard operation.run(), FileManager.default.fileExists(atPath: output.path) else { throw Failure(reason: "Couldn't print it") }
+        guard operation.run(), FileManager.default.fileExists(atPath: output.path) else { throw Failure(reason: "couldn't print it") }
     }
 
     // MARK: Movies and sound
@@ -455,10 +455,10 @@ enum Converter {
         case .mp4: type = .mp4
         case .mov: type = .mov
         case .m4a: type = .m4a
-        default: throw Failure(reason: "Can't make that into \(format.name)")
+        default: throw Failure(reason: "can't make that into \(format.name)")
         }
         if format == .m4a, try await asset.loadTracks(withMediaType: .audio).isEmpty {
-            throw Failure(reason: "There's no sound in it")
+            throw Failure(reason: "there's no sound in it")
         }
         let presets = format == .m4a ? [AVAssetExportPresetAppleM4A] : [AVAssetExportPresetPassthrough, AVAssetExportPresetHighestQuality]
         var problem: Error?
@@ -471,7 +471,7 @@ enum Converter {
             if session.status == .completed { return }
             problem = session.error
         }
-        throw problem ?? Failure(reason: "Couldn't make it into \(format.name)")
+        throw problem ?? Failure(reason: "couldn't make it into \(format.name)")
     }
 
     /// Twelve frames a second, 640 points across at most, the first 30 seconds, looping.
@@ -486,7 +486,7 @@ enum Converter {
         generator.requestedTimeToleranceBefore = tolerance
         generator.requestedTimeToleranceAfter = tolerance
         guard let destination = CGImageDestinationCreateWithURL(output as CFURL, UTType.gif.identifier as CFString, count, nil) else {
-            throw Failure(reason: "Couldn't start the GIF")
+            throw Failure(reason: "couldn't start the GIF")
         }
         let loop = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]]
         CGImageDestinationSetProperties(destination, loop as CFDictionary)
@@ -495,7 +495,7 @@ enum Converter {
             let image = try await generator.image(at: CMTime(seconds: Double(index) / rate, preferredTimescale: 600)).image
             CGImageDestinationAddImage(destination, image, delay as CFDictionary)
         }
-        guard CGImageDestinationFinalize(destination) else { throw Failure(reason: "Couldn't write the GIF") }
+        guard CGImageDestinationFinalize(destination) else { throw Failure(reason: "couldn't write the GIF") }
     }
 
     /// With `afconvert`: AAC at its best variable rate, 16-bit WAV or AIFF, or FLAC.
@@ -506,7 +506,7 @@ enum Converter {
         case .wav: arguments = ["-f", "WAVE", "-d", "LEI16"]
         case .aiff: arguments = ["-f", "AIFF", "-d", "BEI16"]
         case .flac: arguments = ["-f", "flac", "-d", "flac"]
-        default: throw Failure(reason: "Can't make that into \(format.name)")
+        default: throw Failure(reason: "can't make that into \(format.name)")
         }
         try await run("/usr/bin/afconvert", arguments + [url.path, output.path])
     }
@@ -528,10 +528,10 @@ enum Converter {
         case .plist:
             written = try PropertyListSerialization.data(fromPropertyList: plistSafe(value), format: .xml, options: 0)
         case .csv:
-            guard let rows = value as? [[String: Any]] else { throw Failure(reason: "Only a list of records makes a CSV") }
+            guard let rows = value as? [[String: Any]] else { throw Failure(reason: "only a list of records makes a CSV") }
             written = Data(csv(rows).utf8)
         default:
-            throw Failure(reason: "Can't make that into \(format.name)")
+            throw Failure(reason: "can't make that into \(format.name)")
         }
         try written.write(to: output)
     }
@@ -560,7 +560,7 @@ enum Converter {
     /// The first row names the columns.
     private static func records(fromCSV text: String) throws -> [[String: Any]] {
         let rows = csvRows(text)
-        guard let header = rows.first, !header.isEmpty else { throw Failure(reason: "The CSV is empty") }
+        guard let header = rows.first, !header.isEmpty else { throw Failure(reason: "the CSV is empty") }
         return rows.dropFirst().filter { $0 != [""] }.map { row in
             var record: [String: Any] = [:]
             for (index, name) in header.enumerated() { record[name] = index < row.count ? row[index] : "" }
@@ -655,7 +655,7 @@ enum Converter {
                 } else {
                     let said = String(decoding: complaint.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
                         .trimmingCharacters(in: .whitespacesAndNewlines)
-                    continuation.resume(throwing: Failure(reason: said.isEmpty ? "Couldn't convert it" : String(said.prefix(120))))
+                    continuation.resume(throwing: Failure(reason: said.isEmpty ? "couldn't convert it" : String(said.prefix(120))))
                 }
             }
             do {

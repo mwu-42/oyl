@@ -375,7 +375,7 @@ final class TodStore: ObservableObject {
         } else {
             guard let (root, port) = givenRoot.map({ ($0, givenPort) }) ?? Self.installed() else {
                 if source != .none { source = .none }
-                return loaded(.trouble(givenToyl != nil ? "Can't find toyl's data" : "Can't find tod"))
+                return loaded(.trouble(givenToyl != nil ? "can't find toyl's data" : "can't find tod"))
             }
             disk = Disk(root: root, port: port)
         }
@@ -1035,7 +1035,7 @@ final class TodStore: ObservableObject {
         }
 
         func read() -> Loaded {
-            guard let raw = try? Data(contentsOf: file) else { return .trouble("Can't find \(app)'s data") }
+            guard let raw = try? Data(contentsOf: file) else { return .trouble("can't find \(app)'s data") }
             guard let boards = Boards(raw) else { return .trouble("\(app)'s data can't be read") }
             return .found(boards, rev: Self.rev(raw))
         }
@@ -1046,7 +1046,7 @@ final class TodStore: ObservableObject {
         /// the same, so two can't keep colliding).
         func save(_ edit: (inout Boards) -> Void) -> Saved {
             let lock = Darwin.open(folder.path, O_RDONLY)
-            guard lock >= 0 else { return Saved(rev: "", trouble: "Can't find \(app)'s data") }
+            guard lock >= 0 else { return Saved(rev: "", trouble: "can't find \(app)'s data") }
             defer { close(lock) }    // which unlocks it
             flock(lock, LOCK_EX)
             var rev = ""
@@ -1054,13 +1054,13 @@ final class TodStore: ObservableObject {
             let deadline = Date().addingTimeInterval(15)
             for attempt in 0..<12 {
                 if attempt > 0 { Thread.sleep(forTimeInterval: min(0.01 * pow(2, Double(attempt - 1)), 0.25) * .random(in: 0.5...1.5)) }
-                guard let raw = try? Data(contentsOf: file) else { return Saved(rev: "", trouble: "Can't find \(app)'s data") }
+                guard let raw = try? Data(contentsOf: file) else { return Saved(rev: "", trouble: "can't find \(app)'s data") }
                 rev = Self.rev(raw)
                 guard var boards = Boards(raw) else { return Saved(rev: rev, trouble: "\(app)'s data can't be read") }
                 let before = boards
                 edit(&boards)
                 guard !boards.isSame(as: before) else { return Saved(boards: boards, rev: rev) }
-                switch boards.data(laidOut: false).map({ send($0, base: rev) }) ?? .failed("Couldn't save to \(app)") {
+                switch boards.data(laidOut: false).map({ send($0, base: rev) }) ?? .failed("couldn't save to \(app)") {
                 case .saved(let saved):
                     return Saved(boards: boards, rev: saved, changes: before.changes(to: boards))
                 case .conflict:
@@ -1069,23 +1069,23 @@ final class TodStore: ObservableObject {
                     // It may be in the middle of a save of tod's that would land on top of a
                     // write here, or still make this one: ask it again rather than write the file.
                     if Date() < deadline { continue }
-                    return Saved(rev: rev, trouble: "Couldn't save to \(app): its server isn't answering")
+                    return Saved(rev: rev, trouble: "couldn't save to \(app): its server isn't answering")
                 case .failed(let trouble):
                     return Saved(rev: rev, trouble: trouble)
                 case .noServer:
                     // Only on the file the change was made on: it may have moved on while the
                     // server was asked.
                     guard (try? Data(contentsOf: file)) == raw else { continue }
-                    guard let body = boards.data(laidOut: true) else { return Saved(rev: rev, trouble: "Couldn't save to \(app)") }
+                    guard let body = boards.data(laidOut: true) else { return Saved(rev: rev, trouble: "couldn't save to \(app)") }
                     do {
                         try write(body, replacing: raw)
                     } catch {
-                        return Saved(rev: rev, trouble: "Couldn't save to \(app): \(error.localizedDescription)")
+                        return Saved(rev: rev, trouble: "couldn't save to \(app): \(error.localizedDescription)")
                     }
                     return Saved(boards: boards, rev: Self.rev(body), changes: before.changes(to: boards))
                 }
             }
-            return Saved(rev: rev, trouble: "Couldn't save to \(app): it kept changing")
+            return Saved(rev: rev, trouble: "couldn't save to \(app): it kept changing")
         }
 
         private enum Sent {
@@ -1137,7 +1137,7 @@ final class TodStore: ObservableObject {
                 return .conflict
             default:
                 let answer = reply.data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
-                return .failed("Couldn't save to tod: " + (answer?["error"] as? String ?? "its server answered \(response.statusCode)"))
+                return .failed("couldn't save to tod: " + (answer?["error"] as? String ?? "its server answered \(response.statusCode)"))
             }
         }
 
