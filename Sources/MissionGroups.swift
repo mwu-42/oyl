@@ -151,11 +151,11 @@ extension MissionMark {
 final class MissionMarksModel: ObservableObject {
     @Published var marks: [MissionMark] = []
     @Published var names: [MissionName] = []
-    /// The desktop being renamed, by its key, and what's typed.
+    /// The desktop being renamed, by its key, what's typed, and whether it's all still picked out
+    /// (nothing typed yet: the first key replaces it).
     @Published var editing: String?
     @Published var draft = ""
-    var begin: (MissionName) -> Void = { _ in }
-    var finish: (Bool) -> Void = { _ in }
+    @Published var fresh = true
     @Published var theme = NotchTheme.standard
     @Published var shown = false
     @Published var size = CGSize(width: 1440, height: 900)
@@ -422,11 +422,7 @@ final class MissionGroups {
             let names = MissionName.names(frames: frames, named: spaces.map { (id: $0.key, name: naming ? given.name(of: $0) : nil) })
             for space in spaces { spacesByKey[space.key] = space }
             show(marks, names, on: screen, number: number)
-            // Clicks go through to Mission Control, but for the field while a name's typed.
-            if let entry = panels[number] {
-                let takes = renaming?.display == number
-                if entry.panel.ignoresMouseEvents == takes { entry.panel.ignoresMouseEvents = !takes }
-            }
+
         }
     }
 
@@ -460,14 +456,11 @@ final class MissionGroups {
     }
 
     private func makePanel(_ number: CGDirectDisplayID) -> (panel: NSPanel, model: MissionMarksModel) {
-        // (Oyl's own panel, which can take the keyboard for a name being typed, but only then.)
         let panel = NotchPanel()
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)))
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         let model = MissionMarksModel()
         model.theme = theme
-        model.begin = { [weak self] name in self?.startRenaming(name, on: number) }
-        model.finish = { [weak self] keeping in self?.finishRenaming(keeping: keeping) }
         let host = NSHostingView(rootView: MissionMarksView(model: model))
         host.sizingOptions = []
         panel.contentView = host
@@ -477,13 +470,23 @@ final class MissionGroups {
 
     // MARK: Renaming, in Mission Control
 
-    /// A desktop's name clicked in the row: typed over, as in the desktops' list.
+    /// A desktop's name right-clicked in the row: typed over, as in the desktops' list. Mission
+    /// Control keeps the keyboard, so the keys are taken as they come (see `MissionTyping`).
     private func startRenaming(_ name: MissionName, on display: CGDirectDisplayID) {
         guard renaming == nil, let space = spacesByKey[name.id], let entry = panels[display] else { return }
+        let current = SpaceNames().name(of: space)
+        let model = entry.model
+        guard MissionTyping.shared.begin(current, changed: { text, fresh in
+            model.draft = text
+            model.fresh = fresh
+        }, done: { [weak self] keeping in self?.finishRenaming(keeping: keeping) }) else {
+            note("can't take the keys to rename a desktop (Accessibility)")
+            return
+        }
         renaming = (space, display)
-        entry.model.draft = SpaceNames().name(of: space)
-        entry.model.editing = name.id
-        entry.panel.ignoresMouseEvents = false
+        model.draft = current
+        model.fresh = true
+        model.editing = name.id
         note("renaming a desktop")
     }
 
@@ -494,14 +497,9 @@ final class MissionGroups {
             return
         }
         self.renaming = nil
+        MissionTyping.shared.end()
         if keeping { SpaceNames().rename(renaming.space, to: entry.model.draft) }
         entry.model.editing = nil
-        // Typing goes back to where it was.
-        if entry.panel.isKeyWindow {
-            entry.panel.makeFirstResponder(nil)
-            entry.panel.orderOut(nil)
-            entry.panel.orderFrontRegardless()
-        }
         // Its new name at once, not at the next look at the row.
         let name = SpaceNames().name(of: renaming.space)
         entry.model.names = entry.model.names.map { $0.id == renaming.space.key ? MissionName(id: $0.id, name: name, frame: $0.frame) : $0 }
@@ -597,12 +595,7 @@ private struct MissionNameView: View {
     var body: some View {
         Group {
             if model.editing == name.id {
-                // Typed over, all of it picked out to begin with: Return keeps it, Escape doesn't.
-                ReminderField(text: $model.draft, placeholder: name.name, onSubmit: { model.finish(true) }, onCancel: { model.finish(false) },
-                              selecting: NSRange(location: 0, length: (model.draft as NSString).length), onEnd: { model.finish(true) })
-                    .frame(height: 17)
-                    .padding(.horizontal, 4)
-                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.white.opacity(0.14)))
+                typing
             } else {
                 Text(name.name)
                     .font(.system(size: 12, weight: .regular))
@@ -616,6 +609,27 @@ private struct MissionNameView: View {
         .padding(.top, name.isShut ? 0 : 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Self.ground)
+    }
+
+    /// The name as it's typed, in the middle of its bar as the name is: all of it picked out till
+    /// a key's pressed (the first replaces it), then a caret blinking after it.
+    private var typing: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            let on = Int(context.date.timeIntervalSinceReferenceDate * 2) % 2 == 0
+            HStack(spacing: 1) {
+                Text(model.draft.isEmpty ? " " : model.draft)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(Self.ink)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .padding(.horizontal, model.fresh ? 2 : 0)
+                    .background(RoundedRectangle(cornerRadius: 2).fill(Color.accentColor.opacity(model.fresh && !model.draft.isEmpty ? 0.55 : 0)))
+                if !model.fresh || model.draft.isEmpty {
+                    Rectangle().fill(Self.ink.opacity(on ? 0.9 : 0)).frame(width: 1.5, height: 14)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
     }
 }
 
