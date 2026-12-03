@@ -978,6 +978,7 @@ final class NotchController {
                     self?.projectsWindow?.theme = theme
                     self?.desktops?.theme = theme
                     self?.missionGroups.theme = theme
+                    UpNext.shared.theme = theme
                     ScreenshotHold.shared.theme = theme
                     WindowSnap.shared.theme = theme
                 }
@@ -1085,6 +1086,8 @@ final class NotchController {
         // Control-Option and an arrow: the next song, or the one before, while there's one on.
         // Command-period: the emoji picker, in the app you're in (Oyl's own notch, when it has
         // the keyboard, answers it itself).
+        // What Spotify plays next, out from the screen's right edge.
+        UpNext.shared.start(nowPlaying: nowPlaying)
         keyTap = KeyTap(skip: { [weak self] forward in
             // (Not a tap of control and option, for the camera.)
             self?.cameraTaps?.interrupt()

@@ -36,6 +36,18 @@ Hover the notch and it pops; rest on it a moment and it opens. Its pages' tabs r
 - A song not found is tried again an hour later. Titles with "(feat. …)" or "- Remastered" are also looked up without them.
 - **Lyrics on the bar** puts them on the menu bar too. In Oyl's look the music Oyl sings each line in a bubble (with lyrics off, it DJs). In Midnight, the lines sparkle in word by word beside the closed notch, alternating sides, and a break in the song is a constellation flaring to the beat.
 
+### Up next
+
+**Up next** (Settings › Notch › Music, off to begin with) shows what Spotify plays next. Hold the pointer at the screen's right edge, just above where screenshots are held, and a panel slides out: the song playing now at the top and the next two in Spotify's queue under it, each smaller than the last, covers at the edge and names right-aligned against them. It goes once the pointer leaves it.
+
+Spotify's own scripting has no queue, so Oyl reads it from Spotify's Web API with your sign-in, once:
+
+1. On [Spotify's developer dashboard](https://developer.spotify.com/dashboard), create an app (any name) with the Web API ticked and this redirect URI: `http://127.0.0.1:47690/spotify`.
+2. In Oyl's settings, **connect Spotify…**, paste the app's client ID, and connect.
+3. Sign in to Spotify in the browser and allow it.
+
+Spotify requires the app's owner to have Premium. The sign-in is PKCE (no secret): the browser comes back to Oyl on this Mac alone (127.0.0.1), where it listens only for those few minutes. The refresh token is kept in the Keychain, and nothing is logged.
+
 ### Timers and reminders
 
 - Type a time and a name ("25m essay"). Click one to change its time or name, or **+** to give it more.

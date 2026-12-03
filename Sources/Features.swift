@@ -98,13 +98,16 @@ enum Feature: String, CaseIterable, Sendable {
     /// Other computers' Claude Code usage, sent over the tailnet, on the usage page's graph (see
     /// `RemoteUsage`): it listens, so it's off to begin with.
     case remoteUsage
+    /// What Spotify plays next, out from the screen's right edge (see `UpNext`): it needs a
+    /// sign-in, so it's off to begin with.
+    case upNext
 
     var key: String { "feature." + rawValue }
 
     var isOn: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? !Self.offToBegin.contains(self) }
 
     /// Off till they're turned on: what sends things in your name.
-    static let offToBegin: Set<Feature> = [.morningClaude, .agentSounds, .holdScreenshots, .claudeLimitBar, .claudeChain, .remoteUsage, .morningClaudePersonal, .claudeChainPersonal]
+    static let offToBegin: Set<Feature> = [.morningClaude, .agentSounds, .holdScreenshots, .claudeLimitBar, .claudeChain, .remoteUsage, .morningClaudePersonal, .claudeChainPersonal, .upNext]
 
     /// What a gesture does, if it can be turned off.
     init?(_ gesture: HandGesture) {

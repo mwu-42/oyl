@@ -57,6 +57,8 @@ struct SettingsPage: View {
     /// (The second account's, redrawn as it changes; Claude Code's own's again if there's none.)
     @ObservedObject var morningPersonal = MorningStart.personal ?? MorningStart.shared
     @ObservedObject var chimes = ChimeSettings.shared
+    /// (Its row says how it's connected, redrawn as that changes.)
+    @ObservedObject var spotify = SpotifyQueue.shared
 
     var body: some View {
         SettingsLayout(section: $state.settingsSection, groups: Self.groups(state.settingsSection, state: state),
@@ -105,6 +107,9 @@ struct SettingsPage: View {
             music += [
                 feature(.visualizer, "visualizer", "listens to the music, for the wave and the beat"),
                 feature(.songTitleOpensPlayer, "song name opens player", "click the song's name for Spotify or Music"),
+                feature(.upNext, "up next", "hold the pointer at the screen's right edge, just above where screenshots are held: Spotify's song now and the next two in its queue come out from the edge (with Spotify connected, beside this)"),
+                SettingItem(id: "spotify", title: SpotifyQueue.shared.status == .connected ? "disconnect Spotify" : "connect Spotify…",
+                            hint: SpotifyConnect.said(SpotifyQueue.shared.status), action: SpotifyConnect.ask, isButton: true),
             ]
             var pages = [feature(.timersPage, "timers page", "timers and reminders")]
             // With toyl here, its setting; and while it's toyl's list, toyl's ideas and no outline.
