@@ -9,9 +9,9 @@ import SwiftUI
 /// long title scrolling), with the music's spectrum running down the edge beside it, strongest by
 /// it and tapering off up and down, to about halfway up the screen (see `SpotifyQueue`). Away
 /// again once the pointer's left it. Only while Spotify's the player, with a song, and connected;
-/// up next, in the settings, off to begin with. In Oyl's look it wells out of the edge as a drop
-/// of dark liquid, no box, the words on it; in Midnight Oyl's the night blooms out of the edge as
-/// the band does from the notch and the Dock's sky from the foot of the screen.
+/// up next, in the settings, off to begin with. In Oyl's look the songs spring out of the edge with
+/// nothing behind them but their shadows; in Midnight Oyl's the night blooms out of the edge as the
+/// band does from the notch and the Dock's sky from the foot of the screen.
 @MainActor
 final class UpNext {
     static let shared = UpNext()
@@ -317,11 +317,9 @@ struct UpNextView: View {
         let midnight = model.theme == .midnight
         let list = model.list
         ZStack(alignment: .topLeading) {
-            if midnight {
-                MidnightSideBloom(shown: model.shown, list: list, size: model.size)
-            } else {
-                LiquidWell(shown: model.shown, list: list, size: model.size)
-            }
+            // Midnight's night blooms out of the edge; Oyl's look has nothing behind the songs but
+            // their shadows.
+            if midnight { MidnightSideBloom(shown: model.shown, list: list, size: model.size) }
             SideSpectrum(spectrum: spectrum, heard: heard, shown: model.shown, center: list.midY, size: model.size, midnight: midnight,
                          accent: model.theme.tint(model.accent), loudness: model.volume ?? 1)
             // The edge, to press and drag up or down: Spotify's volume.
@@ -334,9 +332,11 @@ struct UpNextView: View {
                 .frame(width: list.width, height: list.height)
                 .offset(x: list.minX, y: list.minY)
                 .opacity(model.shown ? 1 : 0)
-                .offset(x: model.shown ? 0 : 30)
+                .offset(x: model.shown ? 0 : (midnight ? 30 : 48))
                 .blur(radius: model.shown ? 0 : (midnight ? 8 : 3))
-                .animation(model.shown ? .easeOut(duration: midnight ? 0.5 : 0.3).delay(midnight ? 0.25 : 0.12) : .easeIn(duration: 0.15), value: model.shown)
+                // In Oyl's look, out of the edge on a springy, liquid curve, swelling past and settling.
+                .animation(model.shown ? (midnight ? .easeOut(duration: 0.5).delay(0.25) : .spring(response: 0.5, dampingFraction: 0.62))
+                           : .easeIn(duration: 0.15), value: model.shown)
             if let arrow = model.arrow {
                 // Turned up or down: an arrow by the spectrum's reach, where it's dragged.
                 Image(systemName: arrow.up ? "arrow.up" : "arrow.down")
@@ -503,64 +503,6 @@ struct UpNextView: View {
             .clipShape(RoundedRectangle(cornerRadius: midnight ? size.cover * 0.12 : 5, style: .continuous))
             .shadow(color: midnight ? Midnight.moonlight.opacity(first ? 0.35 : 0.2) : .black.opacity(0.45), radius: midnight ? 6 : 4)
         }
-    }
-}
-
-/// Oyl's look: a drop of dark liquid welling out of the screen's edge by the list, rounder than
-/// an ellipse, its sides running back into the edge as a meniscus does, swelling past where it
-/// rests and settling (on the spring it's shown with), its edge stirring slowly while it's out.
-/// Dark enough to read on, and blurred soft, so it's never a box.
-private struct LiquidWell: View {
-    let shown: Bool
-    let list: CGRect
-    let size: CGSize
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !shown)) { context in
-            LiquidShape(amount: shown ? 1 : 0, stir: context.date.timeIntervalSinceReferenceDate, center: list.midY,
-                        span: list.height / 2 + 30, reach: list.width + 24, edge: size.width)
-                .fill(Color.black.opacity(0.62))
-                .blur(radius: 12)
-        }
-        .frame(width: size.width, height: size.height)
-        .allowsHitTesting(false)
-    }
-}
-
-/// The drop's outline: `amount` 0 (in the edge) to 1 (out), past 1 as the spring overshoots.
-struct LiquidShape: Shape {
-    var amount: Double
-    let stir: Double
-    let center: CGFloat
-    let span: CGFloat
-    let reach: CGFloat
-    let edge: CGFloat
-
-    var animatableData: Double {
-        get { amount }
-        set { amount = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        guard amount > 0.002 else { return Path() }
-        // Out first, then drawn along the edge, as a drop spreads.
-        let out = reach * CGFloat(amount)
-        let along = span * CGFloat(pow(max(amount, 0), 0.6))
-        var path = Path()
-        let steps = 64
-        let limit = 1.45
-        for index in 0...steps {
-            let u = -limit + 2 * limit * Double(index) / Double(steps)
-            // Full in the middle, its sides running back into the edge.
-            let bulge = exp(-pow(abs(u), 3) * 1.3)
-            let stirring = 1 + 0.045 * sin(u * 3.7 + stir * 1.1) + 0.025 * sin(u * 8.3 - stir * 1.9)
-            let point = CGPoint(x: edge - out * CGFloat(bulge * stirring), y: center + CGFloat(u) * along)
-            if index == 0 { path.move(to: CGPoint(x: edge + 20, y: point.y)) }
-            path.addLine(to: point)
-        }
-        path.addLine(to: CGPoint(x: edge + 20, y: center + CGFloat(limit) * along))
-        path.closeSubpath()
-        return path
     }
 }
 
