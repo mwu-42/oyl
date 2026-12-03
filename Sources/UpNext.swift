@@ -77,14 +77,17 @@ final class UpNext {
         // A new song: the queue read a moment on (Spotify's a beat behind a skip), ready to come out.
         following = nowPlaying.$track.map { $0?.id }.removeDuplicates().sink { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                guard let self, self.isWanted else { return }
+                // (Not with the lid shut, or Oyl off: it's read as it comes out anyway.)
+                guard let self, self.isWanted, self.nowPlaying?.resting == false else { return }
                 SpotifyQueue.shared.refresh(force: true)
             }
         }
     }
 
+    /// Out whenever Spotify's the player with a song: what's after it needs Spotify connected,
+    /// but the song now, its volume, the spectrum and the swipes don't.
     private var isWanted: Bool {
-        Feature.upNext.isOn && SpotifyQueue.shared.status == .connected && nowPlaying?.player == .spotify && nowPlaying?.track != nil
+        Feature.upNext.isOn && nowPlaying?.player == .spotify && nowPlaying?.track != nil
     }
 
     /// Where the list comes out on `screen`: flush with its right edge, over the held screenshot's place.
@@ -308,6 +311,17 @@ struct UpNextView: View {
                 }
                 .buttonStyle(PressableStyle())
                 .help(index == 0 ? (model.playing ? "click to pause" : "click to play") : "click to skip to it")
+            }
+            if given == nil, queue.status != .connected {
+                // What's next needs Spotify connected: a click to.
+                Button(action: SpotifyConnect.ask) {
+                    Text(queue.status == .connecting ? "waiting for Spotify's sign-in…" : "connect Spotify for what's next")
+                        .notchFont(size: 10.5, weight: .medium)
+                        .foregroundStyle(.white.opacity(0.6))
+                        .shadow(color: .black.opacity(midnight ? 0 : 0.8), radius: 3)
+                }
+                .buttonStyle(PressableStyle())
+                .help(SpotifyConnect.said(queue.status))
             }
         }
         .offset(x: swiping.value.nudge)
