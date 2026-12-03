@@ -653,7 +653,9 @@ final class SideLevels: ObservableObject {
             return
         }
         guard watching == nil else { return }
-        watching = spectrum.frames.receive(on: RunLoop.main).sink { [weak self] frame in
+        // Taken as they come (they're sent on the main thread), not by the run loop's default mode,
+        // which waits while the mouse is held down: dragging the volume, it'd stand still.
+        watching = spectrum.frames.sink { [weak self] frame in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.levels = self.eased.step(toward: frame.curve)
