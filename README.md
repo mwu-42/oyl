@@ -38,7 +38,7 @@ Hover the notch and it pops; rest on it a moment and it opens. Its pages' tabs r
 
 ### Up next
 
-**Up next** (Settings › Notch › Music, off to begin with) shows what Spotify plays next. Hold the pointer at the screen's right edge, just above where screenshots are held, and it comes out of the edge: the song playing now at the top and the next two in Spotify's queue under it, each smaller than the last, covers at the edge and names right-aligned against them (a long title scrolls). The music's spectrum runs down the edge beside it, strongest by it and tapering off up and down, to about halfway up the screen. In Oyl's look it wells out as a drop of dark liquid (no box, the words on it); in Midnight the night blooms out of the edge as the band does from the notch. Click the song playing now to pause or play it, or a later one to skip to it (Spotify's own next, so the rest of the queue stays as it is). Till the queue's been read, or while it's behind a skip, the song now shows on its own. It goes once the pointer leaves it.
+**Up next** (Settings › Notch › Music, off to begin with) shows what Spotify plays next. Hold the pointer at the screen's right edge, just above where screenshots are held, and it comes out of the edge: the song playing now at the top and the next two in Spotify's queue under it, each smaller than the last, covers at the edge and names right-aligned against them (a long title scrolls). The music's spectrum runs down the edge beside it, drawn as the notch's is (a curve in the cover's colors with its bright line and fainter held line), mirrored about the list and quieted toward the ends, to about halfway up the screen. Under the songs is Spotify's own volume (not the Mac's, which the notch turns), and two fingers across the songs skip to the next or back, as on the notch. In Oyl's look it wells out as a drop of dark liquid (no box, the words on it); in Midnight the night blooms out of the edge as the band does from the notch. Click the song playing now to pause or play it, or a later one to skip to it (Spotify's own next, so the rest of the queue stays as it is). Till the queue's been read, or while it's behind a skip, the song now shows on its own. It goes once the pointer leaves it.
 
 Spotify's own scripting has no queue, so Oyl reads it from Spotify's Web API with your sign-in, once:
 
@@ -46,7 +46,7 @@ Spotify's own scripting has no queue, so Oyl reads it from Spotify's Web API wit
 2. In Oyl's settings, **connect Spotify…**, paste the app's client ID, and connect.
 3. Sign in to Spotify in the browser and allow it.
 
-Spotify requires the app's owner to have Premium. The sign-in is PKCE (no secret): the browser comes back to Oyl on this Mac alone (127.0.0.1), where it listens only for those few minutes. The refresh token is kept in the Keychain, and nothing is logged.
+Spotify requires the app's owner to have Premium. The sign-in is PKCE (no secret): the browser comes back to Oyl on this Mac alone (127.0.0.1), where it listens only for those few minutes. The refresh token is kept in a file only you can read, in Oyl's own folder (not the Keychain, which asked again with every new build of Oyl), and nothing is logged.
 
 ### Timers and reminders
 

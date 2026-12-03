@@ -9,7 +9,7 @@ import Security
 /// with your sign-in. That's a Spotify developer app of your own (its client ID pasted into Oyl;
 /// Spotify requires its owner have Premium) and a sign-in once in the browser, by PKCE (no secret):
 /// Spotify sends the browser back to Oyl on this Mac alone, 127.0.0.1, where Oyl listens only for
-/// those few minutes. The refresh token's kept in the Keychain (each new one as it comes), the
+/// those few minutes. The refresh token's kept in a file only you can read (each new one as it comes), the
 /// access token only in memory; none of them is ever logged. Read once a song changes (so it's
 /// there as the panel comes out), and again as the panel comes out if that was a while ago.
 @MainActor
@@ -60,7 +60,7 @@ final class SpotifyQueue: ObservableObject {
 
     /// Connected already, if a sign-in's kept (looked at only as Oyl starts, never in a test).
     func start() {
-        if status == .notConnected, clientID != nil, SpotifyKeychain.read() != nil { status = .connected }
+        if status == .notConnected, clientID != nil, SpotifyToken.read() != nil { status = .connected }
     }
 
     // MARK: Signing in
@@ -98,7 +98,7 @@ final class SpotifyQueue: ObservableObject {
     }
 
     func disconnect() {
-        SpotifyKeychain.write(nil)
+        SpotifyToken.write(nil)
         accessToken = nil
         current = nil
         next = []
@@ -144,7 +144,7 @@ final class SpotifyQueue: ObservableObject {
 
     /// A new access token for the refresh token kept.
     private func renew() async -> Bool {
-        guard let clientID, let refresh = SpotifyKeychain.read() else { return false }
+        guard let clientID, let refresh = SpotifyToken.read() else { return false }
         return await token(["grant_type": "refresh_token", "refresh_token": refresh, "client_id": clientID])
     }
 
@@ -160,7 +160,7 @@ final class SpotifyQueue: ObservableObject {
         guard http.statusCode == 200, let access = json["access_token"] as? String else {
             if json["error"] as? String == "invalid_grant" {
                 // Revoked or run out (they last six months): to be connected again.
-                SpotifyKeychain.write(nil)
+                SpotifyToken.write(nil)
                 status = .failed("Spotify's sign-in ran out: connect again")
             }
             Self.log.notice("Spotify's token: \(http.statusCode, privacy: .public)")
@@ -168,7 +168,7 @@ final class SpotifyQueue: ObservableObject {
         }
         accessToken = access
         expires = Date().addingTimeInterval((json["expires_in"] as? Double ?? 3600) - 60)
-        if let refresh = json["refresh_token"] as? String { SpotifyKeychain.write(refresh) }
+        if let refresh = json["refresh_token"] as? String { SpotifyToken.write(refresh) }
         return true
     }
 
@@ -290,31 +290,38 @@ final class SpotifyQueue: ObservableObject {
     }
 }
 
-/// Spotify's refresh token, in the login Keychain as Oyl's own item.
-enum SpotifyKeychain {
-    private static let service = "local.nott.spotify"
-    private static let account = "refresh-token"
-
-    private static var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+/// Spotify's refresh token, in a file of Oyl's own that only you can read (Application Support,
+/// 0600). Not the Keychain: Oyl's signed with a certificate of its own, so the Keychain took each
+/// new build for another app and asked for it every time.
+enum SpotifyToken {
+    nonisolated static var file: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("nott", isDirectory: true).appendingPathComponent("spotify-token")
     }
 
-    static func read() -> String? {
-        var query = self.query
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var value: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &value) == errSecSuccess, let data = value as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+    static func read(from file: URL = file) -> String? {
+        (try? String(contentsOf: file, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
     }
 
     /// Kept (in place of what was), or taken away (nil).
-    static func write(_ token: String?) {
-        SecItemDelete(query as CFDictionary)
-        guard let token else { return }
-        var item = query
-        item[kSecValueData as String] = Data(token.utf8)
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(item as CFDictionary, nil)
+    static func write(_ token: String?, to file: URL = file) {
+        let files = FileManager.default
+        guard let token else {
+            try? files.removeItem(at: file)
+            return
+        }
+        try? files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // Made only you can read before anything's in it.
+        if !files.fileExists(atPath: file.path) { files.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600]) }
+        try? files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        if let handle = try? FileHandle(forWritingTo: file) {
+            defer { try? handle.close() }
+            try? handle.truncate(atOffset: 0)
+            try? handle.write(contentsOf: Data(token.utf8))
+        }
     }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

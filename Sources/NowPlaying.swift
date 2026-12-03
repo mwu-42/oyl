@@ -387,6 +387,15 @@ final class NowPlaying: ObservableObject {
         perform("next track", on: player)
     }
 
+    /// Spotify's own volume, 0 to 100, apart from the Mac's (which the notch's turns).
+    func spotifyVolume() async -> Int? {
+        await runner.run(Player.spotify.script("get sound volume")) { Int($0.int32Value) }
+    }
+
+    func setSpotifyVolume(_ volume: Int) {
+        runner.send(Player.spotify.script("set sound volume to \(min(max(volume, 0), 100))"), cache: false)
+    }
+
     /// Back to the start of the song, or to the song before if this one's only just begun.
     func previous() {
         guard let player else { return }

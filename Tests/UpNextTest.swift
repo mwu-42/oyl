@@ -19,6 +19,18 @@ enum UpNextTest {
               "the sign-in's address: \(url?.absoluteString ?? "none")")
         check(SpotifyQueue.formEncoded(["b": "x y", "a": "1/2"]) == "a=1%2F2&b=x%20y", "a form, sorted and escaped")
 
+        // The sign-in kept: a file only you can read (in a scratch folder here, not Oyl's own).
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("oyl-spotify-\(getpid())", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let kept = scratch.appendingPathComponent("nott/spotify-token")
+        SpotifyToken.write("a-refresh-token", to: kept)
+        let mode = (try? FileManager.default.attributesOfItem(atPath: kept.path)[.posixPermissions] as? NSNumber)?.intValue
+        check(SpotifyToken.read(from: kept) == "a-refresh-token" && mode == 0o600, "kept, and only you can read it (\(String(mode ?? 0, radix: 8)))")
+        SpotifyToken.write("a-shorter-one", to: kept)
+        check(SpotifyToken.read(from: kept) == "a-shorter-one", "a new one in place of the last, nothing of it left over")
+        SpotifyToken.write(nil, to: kept)
+        check(SpotifyToken.read(from: kept) == nil, "taken away, gone")
+
         // The queue's answer.
         func track(_ name: String, _ artists: [String], images: [[String: Any]]) -> [String: Any] {
             ["type": "track", "uri": "spotify:track:\(name)", "name": name, "artists": artists.map { ["name": $0] }, "album": ["images": images]]
@@ -49,9 +61,12 @@ enum UpNextTest {
         let panel = UpNext.panelFrame(screen: screen, visible: visible)
         check(panel.maxX == screen.maxX && panel.minY == visible.minY && abs(panel.maxY - screen.midY) < 1 && panel.contains(frame),
               "drawn from the screen's foot to about halfway up, the list in it")
-        let bars = SideSpectrum.bars(levels: [Float](repeating: 1, count: 48), center: 300, height: 500)
-        let nearest = bars.min { abs($0.y - 300) < abs($1.y - 300) }, ends = bars.filter { $0.y < 20 || $0.y > 480 }
-        check((nearest?.taper ?? 0) > 0.95 && ends.allSatisfy { $0.taper < 0.15 }, "the spectrum longest by the list, tapering off up and down")
+        let curve = SideSpectrum.points([Float](repeating: 1, count: 48), center: 300, height: 500, edge: 360)
+        let middle = curve.min { abs($0.y - 300) < abs($1.y - 300) }, ends = curve.filter { $0.y < 15 || $0.y > 485 }
+        check(curve.count == 95 && (middle.map { 360 - $0.x } ?? 0) > SideSpectrum.depth * 0.95 && ends.allSatisfy { 360 - $0.x < 8 },
+              "the spectrum's curve out furthest by the list, quieted to nothing up and down, top to foot")
+        check(UpNext.calls(NSPoint(x: 1511, y: frame.maxY + 20), screen: screen, frame: frame) && !UpNext.calls(NSPoint(x: 1511, y: frame.maxY + 40), screen: screen, frame: frame),
+              "called a little over the list too, not far over it")
 
         guard let folder else { return }
         func cover(_ color: NSColor) -> NSImage {
@@ -69,6 +84,8 @@ enum UpNextTest {
             model.size = CGSize(width: UpNext.reach, height: 520)
             model.list = CGRect(x: UpNext.reach - UpNext.width, y: 250, width: UpNext.width, height: UpNext.height)
             model.shown = true
+            model.volume = 0.6
+            model.accent = .systemOrange
             let view = UpNextView(model: model, queue: .shared, given: given, heard: heard)
                 .padding(.leading, 40)
                 .background(look == .midnight ? Color(white: 0.2) : Color(white: 0.45))

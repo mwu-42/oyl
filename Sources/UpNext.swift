@@ -31,10 +31,11 @@ final class UpNext {
     private var following: AnyCancellable?
     private var playing: AnyCancellable?
     private var knowing: AnyCancellable?
+    private var coloring: AnyCancellable?
 
     /// The list: its rows, at the edge.
     nonisolated static let width: CGFloat = 300
-    nonisolated static let height: CGFloat = 184
+    nonisolated static let height: CGFloat = 212
     /// Over the held screenshot's place: its tallest, and its margin, and a little more.
     nonisolated static let overHeld: CGFloat = 14 + 164 + 10
     /// How far out from the edge it draws: the list, and room past it for the liquid or the sky.
@@ -63,6 +64,12 @@ final class UpNext {
             }
         }
         playing = nowPlaying.$isPlaying.removeDuplicates().sink { [weak self] isPlaying in self?.model.playing = isPlaying }
+        coloring = nowPlaying.$accent.combineLatest(nowPlaying.$palette).sink { [weak self] accent, palette in
+            self?.model.accent = accent
+            self?.model.palette = palette
+        }
+        model.skipBack = { [weak nowPlaying] in nowPlaying?.previous() }
+        model.loudness = { [weak nowPlaying] volume in nowPlaying?.setSpotifyVolume(Int((volume * 100).rounded())) }
         knowing = nowPlaying.$track.combineLatest(nowPlaying.$artwork).sink { [weak self, weak nowPlaying] track, artwork in
             guard let self else { return }
             self.model.now = track.map { UpNextModel.Now(id: $0.id, title: $0.title, by: nowPlaying?.artist(of: $0) ?? $0.artist, cover: artwork) }
@@ -93,10 +100,13 @@ final class UpNext {
         return NSRect(x: screen.maxX - reach, y: visible.minY, width: reach, height: top - visible.minY)
     }
 
-    /// Whether the pointer at `point` is calling it out: at the screen's very right edge, beside it.
+    /// Whether the pointer at `point` is calling it out: at the screen's very right edge, beside it
+    /// (and a little over and under it).
     nonisolated static func calls(_ point: NSPoint, screen: NSRect, frame: NSRect) -> Bool {
-        point.x >= screen.maxX - 3 && point.y >= frame.minY && point.y <= frame.maxY
+        point.x >= screen.maxX - 3 && point.y >= frame.minY - callSlack && point.y <= frame.maxY + callSlack
     }
+
+    nonisolated static let callSlack: CGFloat = 30
 
     private func moved() {
         let point = NSEvent.mouseLocation
@@ -152,6 +162,11 @@ final class UpNext {
             model.shown = false
         }
         shownList = list
+        // Spotify's own volume, for its slider.
+        Task { [weak self] in
+            guard let volume = await self?.nowPlaying?.spotifyVolume() else { return }
+            self?.model.volume = Double(volume) / 100
+        }
         panel.orderFrontRegardless()
         EverySpace.rejoin(panel, on: screen)
         DispatchQueue.main.async { [weak self] in
@@ -217,8 +232,15 @@ final class UpNextModel: ObservableObject {
         let by: String
         let cover: NSImage?
     }
+    /// The cover's colors, as the notch's spectrum is drawn in.
+    @Published var accent: NSColor = .white
+    @Published var palette: [NSColor] = []
+    /// Spotify's own volume, 0 to 1, once it's read.
+    @Published var volume: Double?
     var play: () -> Void = {}
     var skip: (Int) -> Void = { _ in }
+    var skipBack: () -> Void = {}
+    var loudness: (Double) -> Void = { _ in }
 }
 
 
@@ -231,6 +253,7 @@ struct UpNextView: View {
     var given: [(item: SpotifyQueue.Item, cover: NSImage?)]?
     /// In place of what's heard (for a picture of it).
     var heard: [Float]?
+    @StateObject private var swiping = LocalState(SideSwipe())
 
     /// Each row's cover, title and who it's by, from the song now down.
     static let sizes: [(cover: CGFloat, title: CGFloat, by: CGFloat, bright: Double)] = [(54, 13.5, 11, 1), (40, 12, 10, 0.8), (30, 11, 9.5, 0.62)]
@@ -256,7 +279,8 @@ struct UpNextView: View {
             } else {
                 LiquidWell(shown: model.shown, list: list, size: model.size)
             }
-            SideSpectrum(spectrum: spectrum, heard: heard, shown: model.shown, center: list.midY, size: model.size, midnight: midnight)
+            SideSpectrum(spectrum: spectrum, heard: heard, shown: model.shown, center: list.midY, size: model.size, midnight: midnight,
+                         accent: model.theme.tint(model.accent))
             rowsView(midnight: midnight)
                 .frame(width: list.width, height: list.height)
                 .offset(x: list.minX, y: list.minY)
@@ -286,12 +310,62 @@ struct UpNextView: View {
                 .help(index == 0 ? (model.playing ? "click to pause" : "click to play") : "click to skip to it")
             }
         }
+        .offset(x: swiping.value.nudge)
+        .overlay(alignment: .bottomTrailing) { volumeRow(midnight: midnight).padding(.bottom, -30) }
         .padding(.vertical, 14)
         .padding(.leading, 18)
         .padding(.trailing, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+        .padding(.bottom, 28)
+        // Two fingers across: the next song, or the one before, as the notch's cover does.
+        .background { if given == nil { ScrollReader { swiped($0) } } }
         .animation(.easeOut(duration: 0.25), value: queue.current)
         .animation(.easeOut(duration: 0.25), value: queue.next)
+    }
+
+    /// Spotify's own volume (not the Mac's): a speaker and a slider, right-aligned under the rows.
+    @ViewBuilder private func volumeRow(midnight: Bool) -> some View {
+        if let volume = model.volume {
+            HStack(spacing: 7) {
+                Image(systemName: volume < 0.01 ? "speaker.slash.fill" : volume < 0.5 ? "speaker.wave.1.fill" : "speaker.wave.2.fill")
+                    .notchSymbol(size: 10, weight: .semibold)
+                    .foregroundStyle(.white.opacity(0.7))
+                    .frame(width: 16)
+                VolumeSlider(value: volume, midnight: midnight) { value in
+                    model.volume = value
+                    model.loudness(value)
+                }
+                .frame(width: 128, height: 14)
+            }
+            .shadow(color: .black.opacity(midnight ? 0 : 0.6), radius: 3)
+            .help("Spotify's volume (the Mac's is the notch's)")
+        }
+    }
+
+    /// Across the rows with two fingers: the next song (left) or the one before (right), once a
+    /// swipe's gone far enough, the rows nudged along with it.
+    private func swiped(_ input: ScrollInput) {
+        guard !input.isMomentum else { return }
+        var swipe = swiping.value
+        if input.began || !swipe.active { swipe = SideSwipe(active: true) }
+        swipe.travel.width += input.fingerDelta.width
+        swipe.travel.height += input.fingerDelta.height
+        if swipe.across == nil, hypot(swipe.travel.width, swipe.travel.height) >= 6 {
+            swipe.across = abs(swipe.travel.width) > abs(swipe.travel.height)
+        }
+        if swipe.across == true {
+            swipe.nudge = 18 * tanh(swipe.travel.width / 70)
+            if !swipe.skipped, abs(swipe.travel.width) > 60 {
+                swipe.skipped = true
+                if swipe.travel.width < 0 { model.skip(1) } else { model.skipBack() }
+            }
+        }
+        if input.ended || !input.phased {
+            swipe = SideSwipe()
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { swiping.value = swipe }
+        } else {
+            swiping.value = swipe
+        }
     }
 
     private func line(_ item: SpotifyQueue.Item, cover: NSImage?, size: (cover: CGFloat, title: CGFloat, by: CGFloat, bright: Double),
@@ -429,10 +503,48 @@ private struct MidnightSideBloom: View {
     }
 }
 
-/// The music's spectrum down the screen's edge, as live as the notch's: redrawn with every frame
-/// the spectrum sends while it's out, a bar out from the edge every few points, the lows by the
-/// list and the highs off toward the ends both ways, and quieted toward the ends (to nothing at
-/// the foot of the screen and about halfway up), so it's strongest by the list.
+/// A swipe across the list, as it goes: how far, which way, whether it's skipped yet.
+struct SideSwipe {
+    var active = false
+    var travel = CGSize.zero
+    var across: Bool?
+    var skipped = false
+    var nudge: CGFloat = 0
+}
+
+/// Spotify's volume, as a thin slider in either look: dragged or clicked along.
+struct VolumeSlider: View {
+    let value: Double
+    let midnight: Bool
+    let set: (Double) -> Void
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(midnight ? 0.18 : 0.25)).frame(height: 3)
+                Capsule().fill(midnight ? Midnight.silver : Color.white).frame(width: max(width * value, 3), height: 3)
+                Circle().fill(midnight ? Midnight.starlight : Color.white)
+                    .frame(width: 10, height: 10)
+                    .shadow(color: midnight ? Midnight.moonlight.opacity(0.6) : .black.opacity(0.4), radius: midnight ? 4 : 2)
+                    .offset(x: (width - 10) * value)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                set(min(max(drag.location.x / max(width, 1), 0), 1))
+            })
+        }
+    }
+}
+
+/// The music's spectrum down the screen's edge, drawn as the notch's is: a smooth curve out from
+/// the edge filled in the cover's colors (sweeping toward a neighbouring hue, darkening toward the
+/// edge as the notch's does toward its baseline), a bright line along it and a fainter one where it
+/// last reached; in Midnight Oyl's, a fine line over a faint fill, the held line dotted. Mirrored
+/// about the list (the lows by it, the highs off toward the ends both ways), quieted toward the
+/// ends to nothing at the screen's foot and about halfway up. Live: redrawn with every frame the
+/// spectrum sends while it's out.
 struct SideSpectrum: View {
     let spectrum: AudioSpectrum?
     let heard: [Float]?
@@ -440,24 +552,35 @@ struct SideSpectrum: View {
     let center: CGFloat
     let size: CGSize
     let midnight: Bool
+    var accent: NSColor = .white
     @StateObject private var side = SideLevels()
+
+    /// How far out from the edge the loudest goes.
+    nonisolated static let depth: CGFloat = 64
 
     var body: some View {
         Canvas { canvas, size in
             let levels = heard ?? side.levels
+            let held = heard.map { $0.map { min($0 + 0.08, 1) } } ?? side.held
             guard !levels.isEmpty else { return }
-            for bar in Self.bars(levels: levels, center: center, height: size.height) {
-                let length = 2 + bar.level * 84 * bar.taper
-                let rect = CGRect(x: size.width - 3 - length, y: bar.y - 1.25, width: length, height: 2.5)
-                if midnight {
-                    canvas.fill(Path(roundedRect: rect.insetBy(dx: 0, dy: 0.6), cornerRadius: 0.6),
-                                with: .color(Midnight.silver.opacity(0.25 + 0.6 * bar.taper)))
-                    let star = CGRect(x: rect.minX - 1.6, y: bar.y - 1.6, width: 3.2, height: 3.2)
-                    canvas.fill(Path(ellipseIn: star), with: .color(Midnight.starlight.opacity(0.4 + 0.6 * bar.taper * bar.level)))
-                } else {
-                    canvas.fill(Path(roundedRect: rect, cornerRadius: 1.25), with: .color(.white.opacity(0.2 + 0.65 * bar.taper)))
-                }
+            let curve = Self.points(levels, center: center, height: size.height, edge: size.width)
+            let fillPath = Self.path(curve, closedAt: size.width)
+            let (color, neighbour) = Self.colors(accent)
+            if midnight {
+                canvas.fill(fillPath, with: .linearGradient(Gradient(colors: [Color(nsColor: color).opacity(0.03), Color(nsColor: neighbour).opacity(0.18)]),
+                                                           startPoint: CGPoint(x: size.width, y: 0), endPoint: CGPoint(x: size.width - Self.depth, y: 0)))
+            } else {
+                canvas.fill(fillPath, with: .linearGradient(Gradient(colors: [Color(nsColor: neighbour), Color(nsColor: color), Color(nsColor: neighbour)]),
+                                                           startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: size.height)))
+                // Darker toward the edge, so it glows from its line in.
+                canvas.fill(fillPath, with: .linearGradient(Gradient(colors: [.black.opacity(0.8), .black.opacity(0)]),
+                                                           startPoint: CGPoint(x: size.width, y: 0), endPoint: CGPoint(x: size.width - Self.depth, y: 0)))
             }
+            let trail = Self.path(Self.points(held, center: center, height: size.height, edge: size.width), closedAt: nil)
+            canvas.stroke(trail, with: .color(midnight ? Midnight.silver.opacity(0.35) : .white.opacity(0.3)),
+                          style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: midnight ? [0.1, 2.6] : []))
+            canvas.stroke(Self.path(curve, closedAt: nil), with: .color(midnight ? Midnight.white.opacity(0.9) : .white.opacity(0.9)),
+                          style: StrokeStyle(lineWidth: midnight ? 1 : 1.25, lineCap: .round, lineJoin: .round))
         }
         .frame(width: size.width, height: size.height)
         .opacity(shown ? 1 : 0)
@@ -467,28 +590,57 @@ struct SideSpectrum: View {
         .onChange(of: shown) { _, shown in side.follow(spectrum, on: shown) }
     }
 
-    /// Where each bar is, its level and how far it's quieted (1 by the list, 0 at the ends).
-    nonisolated static func bars(levels: [Float], center: CGFloat, height: CGFloat, every: CGFloat = 6)
-        -> [(y: CGFloat, level: CGFloat, taper: CGFloat)] {
-        guard !levels.isEmpty, height > 0 else { return [] }
-        // The lower four-fifths of the spectrum (the very top's seldom more than a whisper).
-        let used = max(Int(Double(levels.count) * 0.8), 1)
-        return stride(from: every / 2, to: height, by: every).compactMap { y in
-            let away = y < center ? (center - y) / max(center, 1) : (y - center) / max(height - center, 1)
-            let taper = pow(max(1 - away, 0), 1.4)
-            guard taper > 0.01 else { return nil }
-            let level = CGFloat(levels[min(Int(away * CGFloat(used)), used - 1)])
-            return (y, min(max(level, 0), 1), taper)
+    /// The art's color and the neighbouring hue its fill sweeps toward, as the notch's does.
+    static func colors(_ color: NSColor) -> (NSColor, NSColor) {
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0
+        (color.usingColorSpace(.sRGB) ?? color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: nil)
+        let neighbour = NSColor(hue: (hue + 0.92).truncatingRemainder(dividingBy: 1), saturation: min(saturation + 0.1, 1), brightness: brightness, alpha: 1)
+        return (color, neighbour)
+    }
+
+    /// The curve's points, from the top down: each band out from the edge by its level, quieted
+    /// toward the ends; the lows by `center`, the highs toward the top and the foot.
+    nonisolated static func points(_ levels: [Float], center: CGFloat, height: CGFloat, edge: CGFloat) -> [CGPoint] {
+        guard levels.count > 1, height > 0 else { return [] }
+        let count = levels.count
+        func point(_ index: Int, up: Bool) -> CGPoint {
+            let away = CGFloat(index) / CGFloat(count - 1)
+            let quiet = pow(1 - away, 1.4)
+            let y = up ? center - away * center : center + away * (height - center)
+            return CGPoint(x: edge - 1.5 - CGFloat(min(max(levels[index], 0), 1)) * depth * quiet, y: y)
         }
+        return (0..<count).reversed().map { point($0, up: true) } + (1..<count).map { point($0, up: false) }
+    }
+
+    /// A smooth (Catmull-Rom) curve through `points`, as the notch's; closed back along the edge at
+    /// `closedAt`, for the fill.
+    static func path(_ points: [CGPoint], closedAt edge: CGFloat?) -> Path {
+        var path = Path()
+        guard points.count > 1 else { return path }
+        if let edge { path.move(to: CGPoint(x: edge, y: points[0].y)); path.addLine(to: points[0]) } else { path.move(to: points[0]) }
+        for index in 0..<points.count - 1 {
+            let p0 = points[max(index - 1, 0)], p1 = points[index]
+            let p2 = points[index + 1], p3 = points[min(index + 2, points.count - 1)]
+            path.addCurve(to: p2, control1: CGPoint(x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6),
+                          control2: CGPoint(x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6))
+        }
+        if let edge, let last = points.last {
+            path.addLine(to: CGPoint(x: edge, y: last.y))
+            path.closeSubpath()
+        }
+        return path
     }
 }
 
-/// The spectrum's frames, eased, while the side's out: published with each, so it's redrawn.
+/// The spectrum's frames (and where it last reached, the held line), eased, while the side's
+/// out: published with each, so it's redrawn.
 @MainActor
 final class SideLevels: ObservableObject {
     @Published private(set) var levels: [Float] = []
+    @Published private(set) var held: [Float] = []
     private var watching: AnyCancellable?
     private let eased = EasedLevels()
+    private let easedHeld = EasedLevels()
 
     func follow(_ spectrum: AudioSpectrum?, on: Bool) {
         guard on, let spectrum else {
@@ -497,7 +649,11 @@ final class SideLevels: ObservableObject {
         }
         guard watching == nil else { return }
         watching = spectrum.frames.receive(on: RunLoop.main).sink { [weak self] frame in
-            MainActor.assumeIsolated { self?.levels = self?.eased.step(toward: frame.curve) ?? [] }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.levels = self.eased.step(toward: frame.curve)
+                self.held = self.easedHeld.step(toward: frame.hold)
+            }
         }
     }
 }
