@@ -29,6 +29,8 @@ final class UpNext {
     private var shownList: NSRect?
     private weak var nowPlaying: NowPlaying?
     private var following: AnyCancellable?
+    private var playing: AnyCancellable?
+    private var knowing: AnyCancellable?
 
     /// The list: its rows, at the edge.
     nonisolated static let width: CGFloat = 300
@@ -51,6 +53,19 @@ final class UpNext {
             },
         ] {
             if let monitor { monitors.append(monitor) }
+        }
+        // Clicked: the song now played or paused, a later one skipped to (as many nexts, so the
+        // queue after it stays as it is).
+        model.play = { [weak nowPlaying] in nowPlaying?.togglePlayPause() }
+        model.skip = { [weak nowPlaying] steps in
+            for step in 0..<steps {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4 * Double(step)) { nowPlaying?.next() }
+            }
+        }
+        playing = nowPlaying.$isPlaying.removeDuplicates().sink { [weak self] isPlaying in self?.model.playing = isPlaying }
+        knowing = nowPlaying.$track.combineLatest(nowPlaying.$artwork).sink { [weak self, weak nowPlaying] track, artwork in
+            guard let self else { return }
+            self.model.now = track.map { UpNextModel.Now(id: $0.id, title: $0.title, by: nowPlaying?.artist(of: $0) ?? $0.artist, cover: artwork) }
         }
         // A new song: the queue read a moment on (Spotify's a beat behind a skip), ready to come out.
         following = nowPlaying.$track.map { $0?.id }.removeDuplicates().sink { [weak self] _ in
@@ -86,6 +101,9 @@ final class UpNext {
     private func moved() {
         let point = NSEvent.mouseLocation
         if model.shown, let shownList {
+            // The list takes clicks while the pointer's on it; elsewhere they go through.
+            let over = shownList.contains(point)
+            if let panel, panel.ignoresMouseEvents == over { panel.ignoresMouseEvents = !over }
             if shownList.insetBy(dx: -24, dy: -24).contains(point) {
                 leaving?.cancel()
                 leaving = nil
@@ -119,7 +137,8 @@ final class UpNext {
     }
 
     private func show(on screen: NSScreen) {
-        SpotifyQueue.shared.refresh()
+        // Read again if it's stale, or behind the song that's playing.
+        SpotifyQueue.shared.refresh(force: SpotifyQueue.shared.current?.uri != nowPlaying?.track?.id)
         let panel = self.panel ?? makePanel()
         let frame = Self.panelFrame(screen: screen.frame, visible: screen.visibleFrame)
         let list = Self.frame(screen: screen.frame, visible: screen.visibleFrame)
@@ -144,6 +163,7 @@ final class UpNext {
     private func hide() {
         leaving = nil
         shownList = nil
+        panel?.ignoresMouseEvents = true
         withAnimation(Self.closing(theme)) { model.shown = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
             guard let self, !self.model.shown else { return }
@@ -163,7 +183,7 @@ final class UpNext {
         panel.isReleasedWhenClosed = false
         panel.animationBehavior = .none
         model.theme = theme
-        let host = NSHostingView(rootView: UpNextView(model: model, queue: .shared, spectrum: nowPlaying?.spectrum))
+        let host = FirstClickHostingView(rootView: UpNextView(model: model, queue: .shared, spectrum: nowPlaying?.spectrum))
         host.sizingOptions = []
         panel.contentView = host
         self.panel = panel
@@ -187,7 +207,20 @@ final class UpNextModel: ObservableObject {
     /// The panel's size, and the list's place in it (from its top left).
     @Published var size = CGSize(width: UpNext.reach, height: 500)
     @Published var list = CGRect(x: UpNext.reach - UpNext.width, y: 220, width: UpNext.width, height: UpNext.height)
+    @Published var playing = true
+    /// The song playing now as Oyl knows it (Spotify's scripting): shown at the top whatever the
+    /// queue says, in case it's not been read yet, or is behind a skip.
+    @Published var now: Now?
+    struct Now: Equatable {
+        let id: String
+        let title: String
+        let by: String
+        let cover: NSImage?
+    }
+    var play: () -> Void = {}
+    var skip: (Int) -> Void = { _ in }
 }
+
 
 /// What's drawn: the liquid (or the night), the spectrum down the edge, and the list on them.
 struct UpNextView: View {
@@ -202,8 +235,16 @@ struct UpNextView: View {
     /// Each row's cover, title and who it's by, from the song now down.
     static let sizes: [(cover: CGFloat, title: CGFloat, by: CGFloat, bright: Double)] = [(54, 13.5, 11, 1), (40, 12, 10, 0.8), (30, 11, 9.5, 0.62)]
 
+    /// The song now, then the next two: the queue's, if it's up with the song that's playing;
+    /// if not (not read yet, or behind a skip), the song now as Oyl knows it, alone, till it is.
     private var rows: [(item: SpotifyQueue.Item, cover: NSImage?)] {
-        given ?? ([queue.current].compactMap { $0 } + queue.next).map { ($0, $0.cover.flatMap { queue.covers[$0] }) }
+        if let given { return given }
+        let read = ([queue.current].compactMap { $0 } + queue.next).map { ($0, $0.cover.flatMap { queue.covers[$0] }) }
+        guard let now = model.now else { return read }
+        guard queue.current?.uri == now.id else {
+            return [(SpotifyQueue.Item(uri: now.id, title: now.title, by: now.by, cover: nil), now.cover)]
+        }
+        return read.enumerated().map { index, row in index == 0 && row.1 == nil ? (row.0, now.cover) : row }
     }
 
     var body: some View {
@@ -236,7 +277,13 @@ struct UpNextView: View {
                     .foregroundStyle(.white.opacity(0.6))
             }
             ForEach(Array(rows.prefix(3).enumerated()), id: \.element.item.id) { index, row in
-                line(row.item, cover: row.cover, size: Self.sizes[index], first: index == 0, midnight: midnight)
+                // The song now: played or paused; a later one: skipped to.
+                Button { index == 0 ? model.play() : model.skip(index) } label: {
+                    line(row.item, cover: row.cover, size: Self.sizes[index], first: index == 0, midnight: midnight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle())
+                .help(index == 0 ? (model.playing ? "click to pause" : "click to play") : "click to skip to it")
             }
         }
         .padding(.vertical, 14)
@@ -281,6 +328,18 @@ struct UpNextView: View {
             .frame(width: size.cover, height: size.cover)
             // Dimmed further down, but solid, so the spectrum behind it doesn't show through.
             .overlay(Color.black.opacity(0.6 * (1 - size.bright)))
+            // Paused, the song now says so on its cover.
+            .overlay {
+                if first && !model.playing {
+                    ZStack {
+                        Color.black.opacity(0.35)
+                        Image(systemName: "pause.fill").notchSymbol(size: size.cover * 0.32, weight: .bold)
+                            .foregroundStyle((midnight ? Midnight.white : .white).opacity(0.9))
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.15), value: model.playing)
             .clipShape(RoundedRectangle(cornerRadius: midnight ? size.cover * 0.12 : 5, style: .continuous))
             .shadow(color: midnight ? Midnight.moonlight.opacity(first ? 0.35 : 0.2) : .black.opacity(0.45), radius: midnight ? 6 : 4)
         }
@@ -370,10 +429,10 @@ private struct MidnightSideBloom: View {
     }
 }
 
-/// The music's spectrum down the screen's edge: a bar out from it every few points, the lows by
-/// the list and the highs off toward the ends, both ways, longest by the list and tapering off up
-/// and down to nothing at the foot of the screen and about halfway up. Read straight off the
-/// spectrum's latest frame, eased, 30 times a second while it's out.
+/// The music's spectrum down the screen's edge, as live as the notch's: redrawn with every frame
+/// the spectrum sends while it's out, a bar out from the edge every few points, the lows by the
+/// list and the highs off toward the ends both ways, and quieted toward the ends (to nothing at
+/// the foot of the screen and about halfway up), so it's strongest by the list.
 struct SideSpectrum: View {
     let spectrum: AudioSpectrum?
     let heard: [Float]?
@@ -381,24 +440,22 @@ struct SideSpectrum: View {
     let center: CGFloat
     let size: CGSize
     let midnight: Bool
-    @StateObject private var eased = LocalState(EasedLevels())
+    @StateObject private var side = SideLevels()
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !shown)) { _ in
-            Canvas { canvas, size in
-                let levels = eased.value.step(toward: heard ?? spectrum?.frames.value.curve ?? [])
-                guard !levels.isEmpty else { return }
-                for bar in Self.bars(levels: levels, center: center, height: size.height) {
-                    let length = 4 + bar.level * 70 * bar.taper
-                    let rect = CGRect(x: size.width - 3 - length, y: bar.y - 1.25, width: length, height: 2.5)
-                    if midnight {
-                        canvas.fill(Path(roundedRect: rect.insetBy(dx: 0, dy: 0.6), cornerRadius: 0.6),
-                                    with: .color(Midnight.silver.opacity(0.25 + 0.6 * bar.taper)))
-                        let star = CGRect(x: rect.minX - 1.6, y: bar.y - 1.6, width: 3.2, height: 3.2)
-                        canvas.fill(Path(ellipseIn: star), with: .color(Midnight.starlight.opacity(0.4 + 0.6 * bar.taper * bar.level)))
-                    } else {
-                        canvas.fill(Path(roundedRect: rect, cornerRadius: 1.25), with: .color(.white.opacity(0.18 + 0.62 * bar.taper)))
-                    }
+        Canvas { canvas, size in
+            let levels = heard ?? side.levels
+            guard !levels.isEmpty else { return }
+            for bar in Self.bars(levels: levels, center: center, height: size.height) {
+                let length = 2 + bar.level * 84 * bar.taper
+                let rect = CGRect(x: size.width - 3 - length, y: bar.y - 1.25, width: length, height: 2.5)
+                if midnight {
+                    canvas.fill(Path(roundedRect: rect.insetBy(dx: 0, dy: 0.6), cornerRadius: 0.6),
+                                with: .color(Midnight.silver.opacity(0.25 + 0.6 * bar.taper)))
+                    let star = CGRect(x: rect.minX - 1.6, y: bar.y - 1.6, width: 3.2, height: 3.2)
+                    canvas.fill(Path(ellipseIn: star), with: .color(Midnight.starlight.opacity(0.4 + 0.6 * bar.taper * bar.level)))
+                } else {
+                    canvas.fill(Path(roundedRect: rect, cornerRadius: 1.25), with: .color(.white.opacity(0.2 + 0.65 * bar.taper)))
                 }
             }
         }
@@ -406,20 +463,41 @@ struct SideSpectrum: View {
         .opacity(shown ? 1 : 0)
         .animation(shown ? .easeOut(duration: 0.5).delay(0.15) : .easeIn(duration: 0.2), value: shown)
         .allowsHitTesting(false)
+        .onAppear { side.follow(spectrum, on: shown) }
+        .onChange(of: shown) { _, shown in side.follow(spectrum, on: shown) }
     }
 
-    /// Where each bar is, its level and how far it's tapered (1 by the list, 0 at the ends).
+    /// Where each bar is, its level and how far it's quieted (1 by the list, 0 at the ends).
     nonisolated static func bars(levels: [Float], center: CGFloat, height: CGFloat, every: CGFloat = 6)
         -> [(y: CGFloat, level: CGFloat, taper: CGFloat)] {
         guard !levels.isEmpty, height > 0 else { return [] }
-        // The top two-thirds of the spectrum (the rest's seldom more than a whisper).
+        // The lower four-fifths of the spectrum (the very top's seldom more than a whisper).
         let used = max(Int(Double(levels.count) * 0.8), 1)
         return stride(from: every / 2, to: height, by: every).compactMap { y in
             let away = y < center ? (center - y) / max(center, 1) : (y - center) / max(height - center, 1)
-            let taper = pow(max(1 - away, 0), 1.6)
+            let taper = pow(max(1 - away, 0), 1.4)
             guard taper > 0.01 else { return nil }
             let level = CGFloat(levels[min(Int(away * CGFloat(used)), used - 1)])
             return (y, min(max(level, 0), 1), taper)
+        }
+    }
+}
+
+/// The spectrum's frames, eased, while the side's out: published with each, so it's redrawn.
+@MainActor
+final class SideLevels: ObservableObject {
+    @Published private(set) var levels: [Float] = []
+    private var watching: AnyCancellable?
+    private let eased = EasedLevels()
+
+    func follow(_ spectrum: AudioSpectrum?, on: Bool) {
+        guard on, let spectrum else {
+            watching = nil
+            return
+        }
+        guard watching == nil else { return }
+        watching = spectrum.frames.receive(on: RunLoop.main).sink { [weak self] frame in
+            MainActor.assumeIsolated { self?.levels = self?.eased.step(toward: frame.curve) ?? [] }
         }
     }
 }
@@ -430,7 +508,11 @@ final class EasedLevels {
 
     func step(toward target: [Float]) -> [Float] {
         if levels.count != target.count { levels = target }
-        for index in levels.indices { levels[index] += (target[index] - levels[index]) * 0.4 }
+        // Quick up, a little slower down, as the notch's curve moves.
+        for index in levels.indices {
+            let rising = target[index] > levels[index]
+            levels[index] += (target[index] - levels[index]) * (rising ? 0.65 : 0.3)
+        }
         return levels
     }
 }
