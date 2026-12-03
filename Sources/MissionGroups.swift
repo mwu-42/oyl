@@ -180,6 +180,10 @@ final class MissionGroups {
     /// The Dock's said Mission Control's open, and not yet that it's gone: its row's trusted as it
     /// is (only a row found after a swipe, with no word from the Dock, needs its windows seen too).
     private var told = false
+    /// When its row and windows were first seen together this time (for when the Dock says nothing),
+    /// and when the Dock said it's open.
+    private var rowSince: Date?
+    private var toldAt: Date?
     /// What was last noted (for the log, which notes each change, not each read).
     private var lastNoted = ""
     /// The row's desktops last seen, in the window server's points (from the main screen's top
@@ -201,6 +205,7 @@ final class MissionGroups {
     /// to the one you were on): open, it's looked for; gone, the marks go at once.
     func showing(_ on: Bool) {
         told = on
+        toldAt = on ? Date() : nil
         note(on ? "the Dock says Mission Control's open" : "the Dock says it's gone: marks away")
         if on { expect() } else {
             stop()
@@ -344,6 +349,7 @@ final class MissionGroups {
         timer = nil
         expecting = nil
         lastSeen = nil
+        rowSince = nil
         downs = 0
         pressedAt = nil
         // At once, not faded: Mission Control's already on its way.
@@ -367,7 +373,14 @@ final class MissionGroups {
                     self.reading = false
                     guard self.timer != nil else { return }
                     let now = Date()
-                    let up = !rows.isEmpty && (self.told || windows)
+                    // Only once it's all the way open: the Dock says so as it finishes (a swipe up
+                    // finds its row while it's still following the fingers). With no word from the
+                    // Dock, its windows up a moment and a half.
+                    if rows.isEmpty || !windows { self.rowSince = nil } else if self.rowSince == nil { self.rowSince = now }
+                    let settled = self.rowSince.map { now.timeIntervalSince($0) > 1.5 } ?? false
+                    // (A beat after the Dock's word, for the row to finish settling.)
+                    let toldLongEnough = self.told && (self.toldAt.map { now.timeIntervalSince($0) > 0.2 } ?? true)
+                    let up = !rows.isEmpty && (toldLongEnough || settled)
                     self.note(rows.isEmpty ? "no row" : up ? "row of \(rows.map(\.frames.count))" : "a row, but no windows and no word from the Dock")
                     self.downs = up ? 0 : self.downs + 1
                     guard up else {
