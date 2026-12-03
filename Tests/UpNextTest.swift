@@ -46,6 +46,13 @@ enum UpNextTest {
         check(!UpNext.calls(NSPoint(x: 1400, y: frame.midY), screen: screen, frame: frame) && !UpNext.calls(NSPoint(x: 1511, y: 40), screen: screen, frame: frame),
               "not off the edge, or down by the held screenshot")
 
+        let panel = UpNext.panelFrame(screen: screen, visible: visible)
+        check(panel.maxX == screen.maxX && panel.minY == visible.minY && abs(panel.maxY - screen.midY) < 1 && panel.contains(frame),
+              "drawn from the screen's foot to about halfway up, the list in it")
+        let bars = SideSpectrum.bars(levels: [Float](repeating: 1, count: 48), center: 300, height: 500)
+        let nearest = bars.min { abs($0.y - 300) < abs($1.y - 300) }, ends = bars.filter { $0.y < 20 || $0.y > 480 }
+        check((nearest?.taper ?? 0) > 0.95 && ends.allSatisfy { $0.taper < 0.15 }, "the spectrum longest by the list, tapering off up and down")
+
         guard let folder else { return }
         func cover(_ color: NSColor) -> NSImage {
             NSImage(size: NSSize(width: 120, height: 120), flipped: false) { rect in color.setFill(); rect.fill(); return true }
@@ -55,12 +62,14 @@ enum UpNextTest {
             (SpotifyQueue.Item(uri: "2", title: "Pink + White", by: "Frank Ocean", cover: nil), cover(.systemPink)),
             (SpotifyQueue.Item(uri: "3", title: "a very long song title that goes on and on", by: "Someone", cover: nil), nil),
         ]
+        let heard: [Float] = (0..<48).map { index in Float(max(0.15, 0.95 - Double(index) * 0.018 + 0.12 * sin(Double(index) * 1.7))) }
         for (name, look) in [("gargoyle", NotchTheme.standard), ("midnight", NotchTheme.midnight)] {
             let model = UpNextModel()
             model.theme = look
+            model.size = CGSize(width: UpNext.reach, height: 520)
+            model.list = CGRect(x: UpNext.reach - UpNext.width, y: 250, width: UpNext.width, height: UpNext.height)
             model.shown = true
-            let view = UpNextView(model: model, queue: .shared, given: given)
-                .frame(width: UpNext.width, height: UpNext.height)
+            let view = UpNextView(model: model, queue: .shared, given: given, heard: heard)
                 .padding(.leading, 40)
                 .background(look == .midnight ? Color(white: 0.2) : Color(white: 0.45))
                 .transaction { $0.animation = nil; $0.disablesAnimations = true }

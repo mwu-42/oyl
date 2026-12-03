@@ -38,7 +38,7 @@ Hover the notch and it pops; rest on it a moment and it opens. Its pages' tabs r
 
 ### Up next
 
-**Up next** (Settings › Notch › Music, off to begin with) shows what Spotify plays next. Hold the pointer at the screen's right edge, just above where screenshots are held, and a panel slides out: the song playing now at the top and the next two in Spotify's queue under it, each smaller than the last, covers at the edge and names right-aligned against them. It goes once the pointer leaves it.
+**Up next** (Settings › Notch › Music, off to begin with) shows what Spotify plays next. Hold the pointer at the screen's right edge, just above where screenshots are held, and it comes out of the edge: the song playing now at the top and the next two in Spotify's queue under it, each smaller than the last, covers at the edge and names right-aligned against them (a long title scrolls). The music's spectrum runs down the edge beside it, strongest by it and tapering off up and down, to about halfway up the screen. In Oyl's look it wells out as a drop of dark liquid (no box, the words on it); in Midnight the night blooms out of the edge as the band does from the notch. It goes once the pointer leaves it.
 
 Spotify's own scripting has no queue, so Oyl reads it from Spotify's Web API with your sign-in, once:
 
