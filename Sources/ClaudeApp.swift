@@ -261,9 +261,11 @@ final class ClaudeAppChats: @unchecked Sendable {
     }
 
     /// The window's web content: every web area in it, since the app's chat isn't in the first
-    /// (that's its frame's), found again every so often in case another's come.
+    /// (that's its frame's), found again once a minute in case another's come (a page that's
+    /// replaced is found again at once: its old area's then no longer good, see `buttons`). Each
+    /// walk is hundreds of calls the app has to answer, so not every few seconds.
     private func webAreas(in window: AXUIElement) -> [AXUIElement] {
-        if let kept = webAreas.first(where: { CFEqual($0.window, window) }), Date().timeIntervalSince(kept.at) < 10 {
+        if let kept = webAreas.first(where: { CFEqual($0.window, window) }), Date().timeIntervalSince(kept.at) < 60 {
             return kept.areas
         }
         var budget = 600

@@ -370,6 +370,9 @@ private final class SpectrumAnalyzer: @unchecked Sendable {
     private var barPeaks = [Float](repeating: -120, count: SpectrumFrame.barCount)
     private var curvePeak: Float = -40
     private var frame = SpectrumFrame.silent
+    /// Silence that's come to rest has been sent the once (it needn't be again, 30 times a second,
+    /// till there's sound: between songs, or with capture denied, which is silence for good).
+    private var restSent = false
     private var beats: BeatTracker
 
     init(sampleRate: Double, publish: @escaping @Sendable (SpectrumFrame, Bool) -> Void) {
@@ -464,6 +467,9 @@ private final class SpectrumAnalyzer: @unchecked Sendable {
             frame.curve[index] += (target - frame.curve[index]) * (target > frame.curve[index] ? 0.55 : 0.18)
             frame.hold[index] = max(frame.curve[index], frame.hold[index] - 0.012)
         }
+        let resting = silent && frame.pulse == nil && frame.peak < 0.003
+        if resting, restSent { return }
+        restSent = resting
         // Capture that was denied delivers pure silence, so this also tells the view it's live.
         publish(frame, !silent)
     }

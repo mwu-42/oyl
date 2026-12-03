@@ -41,6 +41,9 @@ final class CoworkTasks: @unchecked Sendable {
     private var roots: (found: Date, urls: [URL])?
     private var records: [URL: (changed: Date, record: Record?)] = [:]
     private var transcripts: [URL: (changed: Date, state: State)] = [:]
+    /// Each folder's files as last listed, and when it last changed: listed again only once it
+    /// has (a file added or taken away changes it), not every look.
+    private var listed: [URL: (changed: Date, contents: [URL])] = [:]
     private var last: [Task] = []
 
     /// A task's own record: what it's called, and where its transcript is.
@@ -83,7 +86,8 @@ final class CoworkTasks: @unchecked Sendable {
         let now = Date()
         var tasks: [Task] = []
         if roots.map({ now.timeIntervalSince($0.found) > 60 }) ?? true { roots = (now, Self.roots) }
-        for url in Self.recordFiles(in: roots?.urls ?? []) {
+        let files = recordFiles(in: roots?.urls ?? [])
+        for url in files {
             guard let changed = Self.modified(url) else { continue }
             if records[url]?.changed != changed { records[url] = (changed, Self.record(at: url)) }
             guard let record = records[url]?.record, let written = Self.modified(record.transcript),
@@ -99,6 +103,11 @@ final class CoworkTasks: @unchecked Sendable {
             }
             tasks.append(Task(id: record.id, title: record.title, activity: activity, lastActivity: written))
         }
+        // What's no longer there is forgotten.
+        let kept = Set(files)
+        if records.keys.contains(where: { !kept.contains($0) }) { records = records.filter { kept.contains($0.key) } }
+        let open = Set(records.values.compactMap { $0.record?.transcript })
+        if transcripts.keys.contains(where: { !open.contains($0) }) { transcripts = transcripts.filter { open.contains($0.key) } }
         publish(tasks.sorted { $0.id < $1.id })
     }
 
@@ -109,17 +118,24 @@ final class CoworkTasks: @unchecked Sendable {
     }
 
     /// Every task's record, in every account's (`roots`) and workspace's folder.
-    private static func recordFiles(in roots: [URL]) -> [URL] {
-        let files = FileManager.default
-        var found: [URL] = []
-        for account in roots.flatMap({ (try? files.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }) {
-            for workspace in (try? files.contentsOfDirectory(at: account, includingPropertiesForKeys: nil)) ?? [] {
-                for file in (try? files.contentsOfDirectory(at: workspace, includingPropertiesForKeys: nil)) ?? []
-                    where file.lastPathComponent.hasPrefix("local_") && file.pathExtension == "json" {
+    private func recordFiles(in roots: [URL]) -> [URL] {
+        var found: [URL] = [], looked = Set<URL>()
+        func contents(of folder: URL) -> [URL] {
+            looked.insert(folder)
+            guard let changed = Self.modified(folder) else { return [] }
+            if let kept = listed[folder], kept.changed == changed { return kept.contents }
+            let contents = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            listed[folder] = (changed, contents)
+            return contents
+        }
+        for account in roots.flatMap(contents(of:)) {
+            for workspace in contents(of: account) {
+                for file in contents(of: workspace) where file.lastPathComponent.hasPrefix("local_") && file.pathExtension == "json" {
                     found.append(file)
                 }
             }
         }
+        if listed.keys.contains(where: { !looked.contains($0) }) { listed = listed.filter { looked.contains($0.key) } }
         return found
     }
 

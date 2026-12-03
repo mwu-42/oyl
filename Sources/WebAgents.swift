@@ -83,6 +83,11 @@ final class WebAgents: @unchecked Sendable {
     private var refused: [String: Date] = [:]
     /// Each agent as last seen, by browser and site.
     private var seen: [String: Agent] = [:]
+    /// When each browser was last asked, and those with a watched page showing (or working) at
+    /// the last look, which are asked every time (queue only).
+    private var lookedAt: [String: Date] = [:]
+    private var lively: Set<String> = []
+    static let backgroundEvery: TimeInterval = 10
     /// Since when each of its pages (by address) has been working, and which are asking.
     private var workingSince: [String: Date] = [:]
     private var askingPages: Set<String> = []
@@ -111,6 +116,8 @@ final class WebAgents: @unchecked Sendable {
             self.timer = nil
             guard allowed else {
                 self.seen = [:]
+                self.lookedAt = [:]
+                self.lively = []
                 self.publish([])
                 return
             }
@@ -157,15 +164,27 @@ final class WebAgents: @unchecked Sendable {
             if let known = hosts[address] { host = known } else { host = Self.host(of: address); hosts[address] = .some(host) }
             return Self.isOn(site, host: host)
         }
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         for browser in Self.browsers {
             guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: browser.id).first,
-                  Date().timeIntervalSince(refused[browser.id] ?? .distantPast) > 60,
-                  let windows = tabs(in: browser) else { continue }
+                  Date().timeIntervalSince(refused[browser.id] ?? .distantPast) > 60 else { continue }
+            // In the background with no watched page showing in it at the last look, it's asked
+            // every ten seconds, not every two (a tab can't change in it till it's in front, when
+            // it's asked at once): each ask wakes the browser, and lists every tab it has.
+            if browser.id != front, !lively.contains(browser.id), let last = lookedAt[browser.id],
+               Date().timeIntervalSince(last) < Self.backgroundEvery {
+                for (key, agent) in seen where key.hasPrefix(browser.id + " ") { found[key] = agent }
+                continue
+            }
+            guard let windows = tabs(in: browser) else { continue }
+            lookedAt[browser.id] = Date()
+            var showingAny = false
             for site in sites {
                 let showing = windows.filter { on(site, $0.showing) }
                 guard !showing.isEmpty || windows.contains(where: { $0.all.contains { on(site, $0) } }) else { continue }
                 let key = "\(browser.id) \(site.host)"
                 if !showing.isEmpty {
+                    showingAny = true
                     for page in read(site, in: app.processIdentifier, titled: showing.map(\.title)) {
                         let address = Self.page(page.address)
                         var working = page.working
@@ -191,7 +210,9 @@ final class WebAgents: @unchecked Sendable {
                 let working = pages.contains { workingSince[$0].map { Date().timeIntervalSince($0) < Self.answering } ?? false }
                 found[key] = Agent(host: site.host, name: site.name, hat: site.hat, pid: app.processIdentifier, browser: browser.name,
                                    isWorking: working, needsYou: pages.contains { askingPages.contains($0) })
+                if working { showingAny = true }
             }
+            if showingAny { lively.insert(browser.id) } else { lively.remove(browser.id) }
         }
         seen = found
         publish(found.values.sorted { ($0.browser, $0.host) < ($1.browser, $1.host) })

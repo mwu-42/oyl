@@ -102,6 +102,7 @@ final class SpotifyQueue: ObservableObject {
         accessToken = nil
         current = nil
         next = []
+        covers = [:]
         status = .notConnected
     }
 
@@ -221,7 +222,10 @@ final class SpotifyQueue: ObservableObject {
     }
 
     private func loadCovers() {
-        for url in ([current] + next).compactMap({ $0?.cover }) where covers[url] == nil {
+        // Only those still showing (it'd otherwise grow by a few covers a song for good).
+        let wanted = Set(([current] + next).compactMap { $0?.cover })
+        if covers.keys.contains(where: { !wanted.contains($0) }) { covers = covers.filter { wanted.contains($0.key) } }
+        for url in wanted where covers[url] == nil {
             Task {
                 guard let (data, _) = try? await URLSession.shared.data(from: url), let image = NSImage(data: data) else { return }
                 covers[url] = image

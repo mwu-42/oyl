@@ -295,7 +295,30 @@ final class NowPlaying: ObservableObject {
     private var lastActive: Player?
     private var artworkKey: String?
     private var artworkTask: Task<Void, Never>?
-    private var artworkCache: [String: NSImage] = [:]
+    private var artworkCache: [String: Artwork] = [:]
+
+    /// A song's cover, made small (it's never shown more than 94 points across, so 256 pixels is
+    /// sharp anywhere), and its colors: worked out off the main thread, the once a song.
+    struct Artwork: @unchecked Sendable {
+        let image: NSImage
+        let accent: NSColor
+        let palette: [NSColor]
+
+        /// Shown at most this many pixels across.
+        nonisolated static let largest = 256
+
+        nonisolated init?(data: Data) {
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+            let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                            kCGImageSourceThumbnailMaxPixelSize: Self.largest,
+                                            kCGImageSourceCreateThumbnailWithTransform: true]
+            guard let small = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+            let image = NSImage(cgImage: small, size: NSSize(width: small.width, height: small.height))
+            self.image = image
+            accent = ArtworkPalette.accent(of: image) ?? .white
+            palette = ArtworkPalette.palette(of: image)
+        }
+    }
     private var lyricsTask: Task<Void, Never>?
     /// Each song looked up, and when: none found is asked after again an hour on (lyrics are
     /// added to LRCLIB all the time, a new song's soon after it's out); no answer, next it plays.
@@ -330,7 +353,7 @@ final class NowPlaying: ObservableObject {
             .sink { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    self.spectrum.follow(self.isPlaying && Feature.visualizer.isOn ? self.player : nil)
+                    self.spectrum.follow(self.heard)
                 }
             }
         notificationObserver = DistributedObserver { [weak self] name, userInfo in
@@ -371,11 +394,15 @@ final class NowPlaying: ObservableObject {
 
     // MARK: Controls
 
+    /// The player to listen to for the spectrum: the one playing, here (not on another device,
+    /// where there's nothing to hear), with the visualizer on.
+    private var heard: Player? { isPlaying && !isElsewhere && Feature.visualizer.isOn ? player : nil }
+
     func togglePlayPause() {
         guard let player else { return }
         setAnchor(position(at: Date()))
         isPlaying.toggle()
-        spectrum.follow(isPlaying && Feature.visualizer.isOn ? player : nil)
+        spectrum.follow(heard)
         // What the button shows, not a toggle: Spotify can say it's playing a song that's really
         // playing on another device, which toggling would pause there.
         perform(isPlaying ? "play" : "pause", on: player)
@@ -454,7 +481,7 @@ final class NowPlaying: ObservableObject {
         // the song's on screen, every few seconds otherwise, less often still with nothing playing,
         // and only twice a minute with nothing to be seen at all.
         let every = resting ? 30 : isPlaying ? (onScreen ? 1 : 5) : 8
-        if ticks % every == 0 { refresh() }
+        if ticks % every == 0 { refresh(tick: true) }
         // Spotify saying it's playing, or playing elsewhere, listened for between askings: gone
         // quiet here (its playing moved to another device), or heard (moved back).
         if player == .spotify, spotify.saysPlaying || isElsewhere, !resting {
@@ -464,12 +491,15 @@ final class NowPlaying: ObservableObject {
         }
     }
 
-    func refresh() {
+    /// What's playing, asked of the players. On the clock's ticks while one's playing, only that
+    /// one's asked (an idle Music, say, isn't woken every few seconds for nothing): a player that
+    /// starts, or one that stops, says so itself (its notification), and every player's asked then.
+    func refresh(tick: Bool = false) {
         guard !refreshing else {
             refreshQueued = true
             return
         }
-        let running = Player.allCases.filter(\.isRunning)
+        let running = tick && isPlaying && player?.isRunning == true ? [player].compactMap { $0 } : Player.allCases.filter(\.isRunning)
         guard !running.isEmpty else {
             apply([:])
             return
@@ -547,7 +577,7 @@ final class NowPlaying: ObservableObject {
             // Covers skips made in the player itself, and one song running into the next.
             spectrum.easeNextChange()
         }
-        spectrum.follow(isPlaying && Feature.visualizer.isOn ? chosen : nil)
+        spectrum.follow(heard)
     }
 
     private func clear() {
@@ -635,6 +665,7 @@ final class NowPlaying: ObservableObject {
             return
         }
 
+
         artworkTask = Task {
             var data: Data?
             switch player {
@@ -656,19 +687,21 @@ final class NowPlaying: ObservableObject {
                 data = await runner.run(Player.musicArtworkScript) { $0.data.count > 64 ? $0.data : nil }
             }
             guard !Task.isCancelled, artworkKey == key else { return }
-            let image = data.flatMap(NSImage.init(data:))
-            if let image {
+            // Made small, and its colors read, off the main thread.
+            let made = await Task.detached(priority: .userInitiated) { data.flatMap(Artwork.init(data:)) }.value
+            guard !Task.isCancelled, artworkKey == key else { return }
+            if let made {
                 if artworkCache.count > 40 { artworkCache.removeAll() }
-                artworkCache[key] = image
+                artworkCache[key] = made
             }
-            setArtwork(image)
+            setArtwork(made)
         }
     }
 
-    private func setArtwork(_ image: NSImage?) {
-        artwork = image
-        accent = image.flatMap(ArtworkPalette.accent) ?? .white
-        palette = image.map { ArtworkPalette.palette(of: $0) } ?? []
+    private func setArtwork(_ art: Artwork?) {
+        artwork = art?.image
+        accent = art?.accent ?? .white
+        palette = art?.palette ?? []
     }
 }
 

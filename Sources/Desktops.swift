@@ -698,6 +698,9 @@ final class DesktopsModel: ObservableObject {
 
     /// How far up it's come: 0 is gone, 1 all the way up.
     @Published var progress: Double = 0
+    /// Up (its window out): what's in it is only there meanwhile, so none of its timelines tick
+    /// on unseen once it's put away.
+    @Published var isUp = false
     /// Following the fingers (so no easing), rather than settling.
     @Published var interactive = true
     /// In the Spaces' own order.
@@ -1106,15 +1109,19 @@ struct DesktopsView: View {
     var body: some View {
         let midnight = model.theme == .midnight
         ZStack(alignment: .topLeading) {
+            if model.isUp { content(midnight: midnight) }
+        }
+        .frame(width: model.size.width, height: model.size.height, alignment: .topLeading)
+        .environment(\.notchTheme, model.theme)
+    }
+
+    @ViewBuilder private func content(midnight: Bool) -> some View {
             veil(midnight: midnight)
                 .opacity(min(max(model.progress, 0), 1))
                 .animation(model.settle(), value: model.progress)
                 .contentShape(Rectangle())
                 .onTapGesture { model.dismiss() }
             if midnight { MidnightDesks(model: model) } else { PlainDesks(model: model) }
-        }
-        .frame(width: model.size.width, height: model.size.height, alignment: .topLeading)
-        .environment(\.notchTheme, model.theme)
     }
 
     @ViewBuilder private func veil(midnight: Bool) -> some View {
@@ -2859,6 +2866,7 @@ final class DesktopsViewer {
         }
         panel.makeKey()
         isUp = true
+        model.isUp = true
         shownAt = Date()
         // Three fingers up (or down) don't open Mission Control (or App Exposé) over it.
         DockSwipes.shared.block(true)
@@ -2913,6 +2921,7 @@ final class DesktopsViewer {
         panel.orderOut(nil)
         if isUp { Self.log.notice("The desktops' list away") }
         isUp = false
+        model.isUp = false
         DockSwipes.shared.block(false)
         model.progress = 0
         model.renaming = nil

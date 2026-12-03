@@ -1171,6 +1171,8 @@ final class NotchController {
             close()
         }
         walkers.isResting = resting
+        // Switched off (not just the lid shut, when a chime's still wanted): agents unwatched too.
+        state.agents.isOff = state.isOff
         ClaudeLimit.shared.isResting = resting
         desktops?.isResting = resting
         gestures.isSuspended = resting

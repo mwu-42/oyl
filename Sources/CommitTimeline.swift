@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import os
 
 /// Your commits over the past year, by day and by week (and today, by the hour), for the usage
 /// page's GitHub part, as its grid is: from the git
@@ -177,13 +178,25 @@ final class CommitTimeline: ObservableObject {
     /// Your commits in `root` since `since`, on its local branches: when each was made.
     nonisolated static func commits(in root: String, since: Date) -> [Date] {
         guard FileManager.default.fileExists(atPath: root) else { return [] }
-        let email = git(["-C", root, "config", "user.email"])?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let email = Self.email(of: root)
         var arguments = ["-C", root, "log", "--branches", "--since=@\(Int(since.timeIntervalSince1970))", "--format=%ct"]
         if !email.isEmpty { arguments.append("--author=" + NSRegularExpression.escapedPattern(for: email)) }
         return (git(arguments) ?? "").split(whereSeparator: \.isNewline).compactMap { line in
             Double(line.trimmingCharacters(in: .whitespaces)).map { Date(timeIntervalSince1970: $0) }
         }
     }
+
+    /// The repository's own email (yours, in it), asked of git once every ten minutes, not with each
+    /// read (once a minute, for every repository: a git run each).
+    nonisolated static func email(of root: String) -> String {
+        let now = Date()
+        if let kept = emails.withLock({ $0[root] }), now.timeIntervalSince(kept.at) < 600 { return kept.email }
+        let email = git(["-C", root, "config", "user.email"])?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        emails.withLock { $0[root] = (email, now) }
+        return email
+    }
+
+    private nonisolated static let emails = OSAllocatedUnfairLock<[String: (email: String, at: Date)]>(initialState: [:])
 
     /// `git <arguments>`: what it printed, or nil if it failed (or took more than a few seconds).
     nonisolated static func git(_ arguments: [String]) -> String? {

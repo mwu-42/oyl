@@ -28,9 +28,15 @@ struct HandConstellation: View {
             // The moment's taken at each tick of the timeline, so each tick's canvas is a new one,
             // drawn again (it'd otherwise look the same as the last to SwiftUI, and might not be).
             let time = MidnightBackdrop.clock
-            Canvas { canvas, _ in
-                reading.take(HandTrackFeed.shared.latest, at: ProcessInfo.processInfo.systemUptime)
-                HandSky(canvas: canvas, size: size, reach: reach, page: page, bloom: bloom, time: time, reading: reading).draw()
+            let _ = reading.take(HandTrackFeed.shared.latest, at: ProcessInfo.processInfo.systemUptime)
+            // No hand (or one gone longer than its fade): nothing drawn, rather than the whole band's
+            // canvas over again for nothing, thirty times a second.
+            if reading.presence > 0 {
+                Canvas { canvas, _ in
+                    HandSky(canvas: canvas, size: size, reach: reach, page: page, bloom: bloom, time: time, reading: reading).draw()
+                }
+            } else {
+                Color.clear
             }
         }
         .allowsHitTesting(false)

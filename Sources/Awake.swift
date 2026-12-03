@@ -703,7 +703,8 @@ enum SudoRule {
 /// minute for a set time ended over two minutes ago with lid sleep still off: Oyl hung. The
 /// screen's brightness and the speakers come back when Oyl next starts.
 enum Watchdog {
-    @MainActor private static var started = false
+    /// The one running (it ends itself once there's been nothing to put back for a while).
+    @MainActor private static var running: Process?
 
     /// Its script: $1 Oyl's pid, $2 its settings' domain, $3 its process name, $4 what runs pmset
     /// as root (sudo), $5 seconds to wait for Oyl to be back, $6 seconds between looks at Oyl.
@@ -721,10 +722,15 @@ enum Watchdog {
       fi
       [ $done = 1 ]
     }
-    looks=0
-    while /bin/kill -0 "$pid" 2>/dev/null; do
+    looks=0 clear=0
+    while kill -0 "$pid" 2>/dev/null; do
       /bin/sleep "$tick"
       looks=$((looks + 1))
+      # Nothing left to put back for five minutes running: done (Oyl starts it again as it's needed).
+      if [ $((looks % 12)) = 0 ]; then
+        if flag awake.lidSleepDisabled || flag awake.lowPowerOn; then clear=0; else clear=$((clear + 1)); fi
+        [ $clear -ge 5 ] && exit 0
+      fi
       if [ $((looks % 12)) = 0 ] && flag awake.lidSleepDisabled; then
         raw=$(/usr/bin/defaults read "$domain" awake.deadline 2>/dev/null)
         case $raw in ''|*[!0-9.]*) deadline= ;; *) deadline=${raw%%.*} ;; esac
@@ -743,12 +749,11 @@ enum Watchdog {
     exit 0
     """#
 
-    /// Started, once per run of Oyl.
+    /// Started, unless it's running already.
     @MainActor
     static func start() {
-        guard !started, let domain = Bundle.main.bundleIdentifier else { return }
-        started = true
-        run(pid: getpid(), domain: domain, name: ProcessInfo.processInfo.processName, sudo: "/usr/bin/sudo", grace: 60, tick: 5)
+        guard running?.isRunning != true, let domain = Bundle.main.bundleIdentifier else { return }
+        running = run(pid: getpid(), domain: domain, name: ProcessInfo.processInfo.processName, sudo: "/usr/bin/sudo", grace: 60, tick: 5)
     }
 
     @discardableResult

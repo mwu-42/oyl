@@ -43,16 +43,17 @@ final class TokenUsage: ObservableObject {
 
     /// A reply's tokens, output and cost put in `series`: its hour (by the clock's own seconds back
     /// from this one, so a change to or from daylight saving doesn't shift them) and its day.
+    /// (`today` and `thisHour`, now's, worked out once by whoever adds many.)
     nonisolated static func add(tokens: Int, output: Int, cost: Double, at time: Date, to series: inout Series, now: Date,
-                                calendar: Calendar = .current) {
-        let today = calendar.startOfDay(for: now)
+                                calendar: Calendar = .current, today: Date? = nil, thisHour: Date? = nil) {
+        let today = today ?? calendar.startOfDay(for: now)
         if let back = calendar.dateComponents([.day], from: calendar.startOfDay(for: time), to: today).day, (0..<days).contains(back) {
             let day = days - 1 - back
             series.daily[day] += tokens
             series.dailyOutput[day] += output
             series.dailySpend[day] += cost
         }
-        let thisHour = calendar.dateInterval(of: .hour, for: now)?.start ?? now
+        let thisHour = thisHour ?? calendar.dateInterval(of: .hour, for: now)?.start ?? now
         let start = calendar.dateInterval(of: .hour, for: time)?.start ?? time
         let back = Int((thisHour.timeIntervalSince(start) / 3600).rounded())
         if (0..<hours).contains(back) {
@@ -310,6 +311,7 @@ final class TranscriptReader: @unchecked Sendable {
         totals.hour = calendar.component(.hour, from: now)
         let window = now.addingTimeInterval(-Self.fiveHours)
         var projects: [String: Int] = [:]
+        let startOfToday = calendar.startOfDay(for: now), thisHour = calendar.dateInterval(of: .hour, for: now)?.start ?? now
         for entry in entries {
             if entry.time >= window {
                 totals.lastFiveHours += entry.tokens
@@ -317,7 +319,7 @@ final class TranscriptReader: @unchecked Sendable {
             }
             var series = totals.accounts[entry.account] ?? TokenUsage.Series()
             TokenUsage.add(tokens: entry.tokens, output: entry.output, cost: entry.cost ?? 0, at: entry.time, to: &series,
-                           now: now, calendar: calendar)
+                           now: now, calendar: calendar, today: startOfToday, thisHour: thisHour)
             totals.accounts[entry.account] = series
             guard entry.time >= today else { continue }
             let hour = calendar.component(.hour, from: entry.time)

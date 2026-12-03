@@ -569,11 +569,19 @@ final class WalkerOverlay {
         if panel.frame != frame { panel.setFrame(frame, display: false) }
     }
 
+    /// The menu bar's icons as last read, on the panel's frame then.
+    private var icons: (frame: NSRect, at: Date, items: [(name: String?, span: ClosedRange<CGFloat>)])?
+
     /// The clock, last of the menu bar's icons, which Oyls keep off, and any Oyl the notch or the
     /// clock has come over moved out of the way.
-    private func layOutBar() {
+    /// (`fresh`: the icons read again from the window list, as every ten seconds; otherwise, as the
+    /// notch pops on a hover, the last read's, rather than every window on every Space each time.)
+    private func layOutBar(fresh: Bool = false) {
         guard panel.frame.width > 0 else { return }
-        let items = Self.menuBarIcons(on: panel.frame).map {
+        if fresh || icons?.frame != panel.frame || Date().timeIntervalSince(icons?.at ?? .distantPast) > 10 {
+            icons = (panel.frame, Date(), Self.menuBarIcons(on: panel.frame))
+        }
+        let items = (icons?.items ?? []).map {
             (name: $0.name, span: ($0.span.lowerBound - panel.frame.minX)...($0.span.upperBound - panel.frame.minX))
         }
         // By name if the system says, else the last one: the clock always is.
@@ -626,7 +634,7 @@ final class WalkerOverlay {
         pointerMoved(to: NSEvent.mouseLocation)
         // Menu bar icons come and go.
         ticks += 1
-        if ticks % 20 == 0 { layOutBar() }
+        if ticks % 20 == 0 { layOutBar(fresh: true) }
         updatePause()
         updateLively(at: now)
         guard list.isEmpty else {

@@ -117,9 +117,10 @@ final class ClaudeLimit: ObservableObject {
         }
     }
 
-    /// Something's happened that may have used some (an agent's done): read again soon.
+    /// Something's happened that may have used some (an agent's done): read again soon. Not while
+    /// nothing shows how much and every window's going (see `isQuiet`): it'd be read for nothing.
     func nudge() {
-        guard Self.isWanted, !isResting else { return }
+        guard Self.isWanted, !isResting, !isQuiet(at: Date()) else { return }
         let since = lastAsked.map { Date().timeIntervalSince($0) } ?? .infinity
         schedule(in: max(Self.soonest - since, 2))
     }
@@ -127,6 +128,28 @@ final class ClaudeLimit: ObservableObject {
     private func stop() {
         timer?.invalidate()
         timer = nil
+    }
+
+    /// Claude's page showing it (its rows up): counted, as more than one can be.
+    private var watching = 0
+
+    func watch(_ on: Bool) {
+        watching = max(watching + (on ? 1 : -1), 0)
+        // Come to it: read now if it's been a minute.
+        if on, Date().timeIntervalSince(lastAsked ?? .distantPast) > 60 { schedule(in: 1) }
+    }
+
+    /// Nothing's showing how much is used (Claude's page closed, nothing on the bar) and every
+    /// account's window is going, with when it resets known: then each is read only just after it
+    /// resets, not every few minutes (each read runs Claude Code, and asks Anthropic). With no
+    /// window going, reading carries on as ever, to see one begin (the morning start's chain
+    /// goes by it).
+    private func isQuiet(at now: Date) -> Bool {
+        guard watching == 0, !Feature.claudeLimitBar.isOn, !accounts.isEmpty else { return false }
+        return accounts.allSatisfy { account in
+            guard let reading = readings[account.id], reading.going, let resets = reading.resets else { return false }
+            return resets > now
+        }
     }
 
     private func schedule(in seconds: TimeInterval) {
@@ -196,9 +219,10 @@ final class ClaudeLimit: ObservableObject {
         }
         let resting = accounts.allSatisfy { Self.isBackedOff(misread: misread[$0.id] ?? 0, asked: askedEach[$0.id], now: now) }
         var next = resting ? Self.backedOff : Self.every
-        // Read again just after one resets.
+        // Read again just after one resets (and, quiet, not before).
         if let resets = readings.values.compactMap(\.resets).filter({ $0 > now }).min() {
-            next = min(next, resets.timeIntervalSince(now) + 15)
+            let after = resets.timeIntervalSince(now) + 15
+            next = isQuiet(at: now) ? after : min(next, after)
         }
         schedule(in: next)
     }

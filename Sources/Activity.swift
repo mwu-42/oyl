@@ -665,7 +665,11 @@ struct ClaudeUsageRows: View {
             // The year, a day to a square.
             TokenGrid(history: usage.history, accounts: limit.accounts)
         }
-        .onAppear { limit.nudge() }
+        .onAppear {
+            limit.watch(true)
+            limit.nudge()
+        }
+        .onDisappear { limit.watch(false) }
     }
 
     /// "$0.42", "$12.40", "$318", "$1.2k"; under a cent, "<$0.01".

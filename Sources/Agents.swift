@@ -318,23 +318,30 @@ final class AgentMonitor: ObservableObject {
     /// Watches what's turned on: the Claude app while it's open and Oyl may read it, the radar's
     /// agents, and for new ones. Checked again every few seconds, since access can be allowed at
     /// any time.
+    /// Oyl switched off (three taps of Control): nothing's watched meanwhile (the Claude app, the
+    /// browsers, the apps and programs, the look for new ones), as nothing would show it or sound.
+    var isOff = false {
+        didSet { if isOff != oldValue { follow() } }
+    }
+
     private func follow() {
-        let allowed = AXIsProcessTrusted()
+        let on = !isOff
+        let allowed = AXIsProcessTrusted() && on
         let offers = !allowed && ClaudeAppChats.isInstalled && Feature.claudeChats.isOn
         if offers != offersChats { offersChats = offers }
         let app = NSRunningApplication.runningApplications(withBundleIdentifier: ClaudeAppChats.bundleID).first
-        chats.follow(Feature.claudeChats.isOn ? app?.processIdentifier : nil, allowed: allowed)
-        cowork.follow(app != nil && Feature.cowork.isOn)
+        chats.follow(on && Feature.claudeChats.isOn ? app?.processIdentifier : nil, allowed: allowed)
+        cowork.follow(on && app != nil && Feature.cowork.isOn)
         let radar = AgentRadar.shared
-        web.watch(radar.watching(.tab).map { WebAgents.Site(host: $0.target, name: $0.name, hat: $0.hat) })
+        web.watch(on ? radar.watching(.tab).map { WebAgents.Site(host: $0.target, name: $0.name, hat: $0.hat) } : [])
         web.follow(allowed: allowed)
-        apps.follow(radar.watching(.window).map { AppAgents.App(bundleID: $0.target, name: $0.name, hat: $0.hat) }, allowed: allowed)
+        apps.follow(on ? radar.watching(.window).map { AppAgents.App(bundleID: $0.target, name: $0.name, hat: $0.hat) } : [], allowed: allowed)
         var programs = radar.watching(.process).map { ProcessAgents.Program(target: $0.target, name: $0.name, hat: $0.hat) }
         if Feature.claudeCode.isOn, !hooksInstalled {
             programs.append(ProcessAgents.Program(target: "claude", name: "Claude Code", hat: nil))
         }
-        self.programs.follow(programs)
-        discovery.follow(Feature.discovery.isOn, skipping: radar.unsuggestable)
+        self.programs.follow(on ? programs : [])
+        discovery.follow(on && Feature.discovery.isOn, skipping: radar.unsuggestable)
         // Turned off: their Oyls go.
         let sessions = self.sessions.filter { session in
             if session.id == Self.chatID { return Feature.claudeChats.isOn }

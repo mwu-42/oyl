@@ -41,6 +41,7 @@ final class DockApps: ObservableObject {
     /// `watchAttention` has it.
     @Published private(set) var asking: [String] = []
     private var attentionTimer: Timer?
+    private var askingAttention = false
     /// The apps in the bar that are open, by process, and the one in front, as of the last launch,
     /// quit or switch: so looking for who's asking reads only theirs, never asking macOS about
     /// every process each time (in a running app, that's a round trip to LaunchServices for each).
@@ -199,12 +200,26 @@ final class DockApps: ObservableObject {
         checkAttention()
     }
 
-    /// Who's asking, of the apps in the bar: one stays till it's gone to or quits.
+    /// Who's asking, of the apps in the bar: one stays till it's gone to or quits. Asked of
+    /// LaunchServices off the main thread (each ask waits on its reply), and only of the apps
+    /// that could start asking (not the one in front, nor one already marked).
     private func checkAttention() {
-        guard attentionTimer != nil else { return }
-        let now = openApps.filter { AppAttention.asks($0.pid) }.map(\.id)
-        let asking = AppAttention.asking(before: asking, now: now, open: Set(openApps.map(\.id)), front: frontID)
-        if asking != self.asking { self.asking = asking }
+        guard attentionTimer != nil, !askingAttention else { return }
+        let front = frontID, marked = Set(asking)
+        let candidates = openApps.filter { $0.id != front && !marked.contains($0.id) }.map { (pid: $0.pid, id: $0.id) }
+        askingAttention = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let now = candidates.filter { AppAttention.asks($0.pid) }.map(\.id)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.askingAttention = false
+                    guard self.attentionTimer != nil else { return }
+                    let asking = AppAttention.asking(before: self.asking, now: now, open: Set(self.openApps.map(\.id)), front: self.frontID)
+                    if asking != self.asking { self.asking = asking }
+                }
+            }
+        }
     }
 
     /// Whether the app at `url` has an icon of its own (else macOS shows the plain one apps get):

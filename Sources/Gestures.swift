@@ -834,7 +834,8 @@ private final class HandCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     private let session = AVCaptureSession()
     private let request = VNDetectHumanHandPoseRequest()
     private let report: @Sendable (HandShape.Reading?, [HandPose], TimeInterval) -> Void
-    private let pictures = CIContext()
+    /// For selfies alone: made the first time one's taken, not each time the camera is.
+    private lazy var pictures = CIContext()
     /// Set at once from the main thread, so a stop that comes while the start is still queued
     /// keeps the camera from coming on at all.
     private let wanted = OSAllocatedUnfairLock(initialState: false)
@@ -844,6 +845,9 @@ private final class HandCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     private var photoTaken: (@Sendable (CGImage) -> Void)?  // told the next settled frame; frames queue only
     private var photoSettling = 0  // frames to let go by at full size first; frames queue only
     private var lastRead: TimeInterval = 0  // frames queue only
+    /// When a hand was last in view (frames queue only): with none for a moment, frames are read
+    /// less often till one is, as there's nothing to follow.
+    private var lastHand: TimeInterval = 0
     private var eagerUntil: TimeInterval?   // frames queue only: see captureOutput
     // Frames queue only: how long the hand model takes a frame, how many frames it reads a
     // second, and how busy the Mac is.
@@ -1027,6 +1031,7 @@ private final class HandCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDe
             guard let points = try? hand.recognizedPoints(.all) else { return nil }
             return (points.mapValues { (location: $0.location, confidence: $0.confidence) }, hand.confidence)
         }
+        if !hands.isEmpty { lastHand = now }
         let shapes = hands.map { hand in
             HandShape.reading(of: hand.joints, confidence: hand.certainty, aspect: aspect, eager: eager,
                               favorPinch: favorPinch, pinky: pinky)
@@ -1060,11 +1065,17 @@ private final class HandCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDe
         if now - load.checked > 2 { checkLoad(at: now) }
         if pointing.withLock({ $0 }) { return ProcessInfo.processInfo.thermalState == .critical ? 1.0 / 15 : 0 }
         var interval: TimeInterval
+        // No hand in view for a moment: looked for ten or twelve times a second, not every frame,
+        // till one is (a hand coming in is caught within a tenth of a second, and then followed
+        // at the full rate again).
+        let handless = now - lastHand > 0.75
         if displaying.withLock({ $0 }) {
             interval = modelTime * 1.2
+            if handless { interval = max(interval, 1.0 / 10) }
             if load.fraction > 0.9 { interval = max(interval, 1.0 / 12) }
         } else {
             interval = max(1.0 / 25, modelTime * 3)
+            if handless { interval = max(interval, 1.0 / 12) }
             if load.fraction > 0.75 { interval = max(interval, 1.0 / 12) }
             if load.fraction > 0.9 { interval = max(interval, 1.0 / 6) }
         }

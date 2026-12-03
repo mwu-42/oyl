@@ -873,7 +873,8 @@ struct AttentionMarks: View {
         let shown = !model.isOpen && model.isMarking
         ZStack(alignment: .topLeading) {
             ForEach(apps.asking, id: \.self) { id in
-                if let index = ids.firstIndex(of: id), index < layout.frames.count,
+                // Only while they're to be seen (their pops and glints would tick on unseen).
+                if shown, let index = ids.firstIndex(of: id), index < layout.frames.count,
                    let item = apps.apps.first(where: { $0.id == id }) {
                     // Clicked: to the app, as its icon in the bar would (and so it's gone).
                     Button { apps.open(item) } label: {
