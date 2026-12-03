@@ -250,32 +250,53 @@ enum SpotifyConnect {
             queue.disconnect()
             return
         }
-        let alert = NSAlert()
-        alert.messageText = "connect Spotify"
-        alert.informativeText = """
-        so Oyl can read what's up next in Spotify's queue (Spotify asks this of any app that reads it):
+        var typed = queue.clientID ?? ""
+        // Up again after the dashboard's opened or the address copied, what's typed kept.
+        while true {
+            let alert = NSAlert()
+            alert.messageText = "connect Spotify"
+            alert.informativeText = """
+            so Oyl can read what's up next in Spotify's queue (Spotify asks this of any app that reads it):
 
-        1. on Spotify's developer dashboard, create an app (any name), with this redirect URI, and the Web API ticked:
-        \(SpotifyQueue.redirect)
-        2. paste the app's client ID here, and connect.
-        3. sign in to Spotify in the browser, and allow it.
+            1. on Spotify's developer dashboard, create an app (any name), with the Web API ticked and this redirect URI (copy it below):
+            \(SpotifyQueue.redirect)
+            2. paste the app's client ID here, and connect.
+            3. sign in to Spotify in the browser, and allow it.
 
-        Spotify needs the app's owner (you) to have Premium.
-        """
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-        field.placeholderString = "client ID"
-        field.stringValue = queue.clientID ?? ""
-        alert.accessoryView = field
-        alert.addButton(withTitle: "connect")
-        alert.addButton(withTitle: "open the dashboard")
-        alert.addButton(withTitle: "cancel")
-        NSApp.activate()
-        alert.window.initialFirstResponder = field
-        switch alert.runModal() {
-        case .alertFirstButtonReturn: queue.connect(clientID: field.stringValue)
-        case .alertSecondButtonReturn:
-            if let url = URL(string: "https://developer.spotify.com/dashboard") { NSWorkspace.shared.open(url) }
-        default: break
+            Spotify needs the app's owner (you) to have Premium.
+            """
+            let field = PastingField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+            field.placeholderString = "client ID"
+            field.stringValue = typed
+            alert.accessoryView = field
+            alert.addButton(withTitle: "connect")
+            alert.addButton(withTitle: "copy redirect URI")
+            alert.addButton(withTitle: "open the dashboard")
+            alert.addButton(withTitle: "cancel")
+            NSApp.activate()
+            alert.window.initialFirstResponder = field
+            let answer = alert.runModal()
+            typed = field.stringValue
+            switch answer {
+            case .alertFirstButtonReturn:
+                queue.connect(clientID: typed)
+                return
+            case .alertSecondButtonReturn:
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(SpotifyQueue.redirect, forType: .string)
+            case .alertThirdButtonReturn:
+                if let url = URL(string: "https://developer.spotify.com/dashboard") { NSWorkspace.shared.open(url) }
+            default:
+                return
+            }
+        }
+    }
+
+    /// A field cut, copied and pasted into from the keyboard: Oyl has no Edit menu to answer
+    /// ⌘X, ⌘C and ⌘V (see `EditKeys`).
+    private final class PastingField: NSTextField {
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            EditKeys.perform(event) || super.performKeyEquivalent(with: event)
         }
     }
 
