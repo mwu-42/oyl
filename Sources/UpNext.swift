@@ -25,8 +25,9 @@ final class UpNext {
     private var monitors: [Any] = []
     private var calling: DispatchWorkItem?
     private var leaving: DispatchWorkItem?
-    /// The list's place while it's out (to stay out while the pointer's on it).
+    /// The list's place while it's out (to stay out while the pointer's on it), and the panel's.
     private var shownList: NSRect?
+    private var shownPanel: NSRect?
     private weak var nowPlaying: NowPlaying?
     private var following: AnyCancellable?
     private var playing: AnyCancellable?
@@ -35,7 +36,9 @@ final class UpNext {
 
     /// The list: its rows, at the edge.
     nonisolated static let width: CGFloat = 300
-    nonisolated static let height: CGFloat = 212
+    nonisolated static let height: CGFloat = 184
+    /// The strip along the edge that's pressed and dragged up or down for Spotify's volume.
+    nonisolated static let strip: CGFloat = 90
     /// Over the held screenshot's place: its tallest, and its margin, and a little more.
     nonisolated static let overHeld: CGFloat = 14 + 164 + 10
     /// How far out from the edge it draws: the list, and room past it for the liquid or the sky.
@@ -69,7 +72,7 @@ final class UpNext {
             self?.model.palette = palette
         }
         model.skipBack = { [weak nowPlaying] in nowPlaying?.previous() }
-        model.loudness = { [weak nowPlaying] volume in nowPlaying?.setSpotifyVolume(Int((volume * 100).rounded())) }
+        model.loudness = { [weak self] volume in self?.turn(to: volume) }
         knowing = nowPlaying.$track.combineLatest(nowPlaying.$artwork).sink { [weak self, weak nowPlaying] track, artwork in
             guard let self else { return }
             self.model.now = track.map { UpNextModel.Now(id: $0.id, title: $0.title, by: nowPlaying?.artist(of: $0) ?? $0.artist, cover: artwork) }
@@ -86,6 +89,28 @@ final class UpNext {
 
     /// Out whenever Spotify's the player with a song: what's after it needs Spotify connected,
     /// but the song now, its volume, the spectrum and the swipes don't.
+    /// Spotify's volume set, as it's dragged: at most every 0.08 s (each's an Apple Event to
+    /// Spotify), the last value always sent.
+    private var turned: Date = .distantPast
+    private var turning: Double?
+
+    private func turn(to volume: Double) {
+        turning = volume
+        let wait = 0.08 - Date().timeIntervalSince(turned)
+        guard wait > 0 else {
+            sendTurn()
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.sendTurn() }
+    }
+
+    private func sendTurn() {
+        guard let volume = turning else { return }
+        turning = nil
+        turned = Date()
+        nowPlaying?.setSpotifyVolume(Int((volume * 100).rounded()))
+    }
+
     private var isWanted: Bool {
         Feature.upNext.isOn && nowPlaying?.player == .spotify && nowPlaying?.track != nil
     }
@@ -114,10 +139,12 @@ final class UpNext {
     private func moved() {
         let point = NSEvent.mouseLocation
         if model.shown, let shownList {
-            // The list takes clicks while the pointer's on it; elsewhere they go through.
-            let over = shownList.contains(point)
+            // The list, and the strip along the edge (dragged for the volume), take clicks while the
+            // pointer's on them; elsewhere they go through. Out while either's pointed at, or dragged.
+            let strip = shownPanel.map { NSRect(x: $0.maxX - Self.strip, y: $0.minY, width: Self.strip, height: $0.height) } ?? .zero
+            let over = shownList.contains(point) || strip.contains(point)
             if let panel, panel.ignoresMouseEvents == over { panel.ignoresMouseEvents = !over }
-            if shownList.insetBy(dx: -24, dy: -24).contains(point) {
+            if shownList.insetBy(dx: -24, dy: -24).contains(point) || strip.contains(point) || NSEvent.pressedMouseButtons != 0 {
                 leaving?.cancel()
                 leaving = nil
             } else if leaving == nil {
@@ -165,7 +192,8 @@ final class UpNext {
             model.shown = false
         }
         shownList = list
-        // Spotify's own volume, for its slider.
+        shownPanel = frame
+        // Spotify's own volume, for the edge's drag (and the spectrum's height).
         Task { [weak self] in
             guard let volume = await self?.nowPlaying?.spotifyVolume() else { return }
             self?.model.volume = Double(volume) / 100
@@ -181,6 +209,7 @@ final class UpNext {
     private func hide() {
         leaving = nil
         shownList = nil
+        shownPanel = nil
         panel?.ignoresMouseEvents = true
         withAnimation(Self.closing(theme)) { model.shown = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
@@ -244,6 +273,15 @@ final class UpNextModel: ObservableObject {
     var skip: (Int) -> Void = { _ in }
     var skipBack: () -> Void = {}
     var loudness: (Double) -> Void = { _ in }
+    /// Turned up or down just now, where along the edge: shown with an arrow there a moment.
+    @Published var arrow: Arrow?
+    struct Arrow: Equatable {
+        let up: Bool
+        let y: CGFloat
+        let at: Date
+    }
+    /// When a drag for the volume last ended: a row's click that ends it isn't one.
+    var dragged = Date.distantPast
 }
 
 
@@ -257,6 +295,8 @@ struct UpNextView: View {
     /// In place of what's heard (for a picture of it).
     var heard: [Float]?
     @StateObject private var swiping = LocalState(SideSwipe())
+    /// The volume a drag for it began at, while one's going.
+    @StateObject private var turningFrom = LocalState<Double?>(nil)
 
     /// Each row's cover, title and who it's by, from the song now down.
     static let sizes: [(cover: CGFloat, title: CGFloat, by: CGFloat, bright: Double)] = [(54, 13.5, 11, 1), (40, 12, 10, 0.8), (30, 11, 9.5, 0.62)]
@@ -283,7 +323,13 @@ struct UpNextView: View {
                 LiquidWell(shown: model.shown, list: list, size: model.size)
             }
             SideSpectrum(spectrum: spectrum, heard: heard, shown: model.shown, center: list.midY, size: model.size, midnight: midnight,
-                         accent: model.theme.tint(model.accent))
+                         accent: model.theme.tint(model.accent), loudness: model.volume ?? 1)
+            // The edge, to press and drag up or down: Spotify's volume.
+            Color.clear
+                .contentShape(Rectangle())
+                .frame(width: UpNext.strip, height: model.size.height)
+                .offset(x: model.size.width - UpNext.strip)
+                .help("drag up or down for Spotify's volume")
             rowsView(midnight: midnight)
                 .frame(width: list.width, height: list.height)
                 .offset(x: list.minX, y: list.minY)
@@ -291,9 +337,49 @@ struct UpNextView: View {
                 .offset(x: model.shown ? 0 : 30)
                 .blur(radius: model.shown ? 0 : (midnight ? 8 : 3))
                 .animation(model.shown ? .easeOut(duration: midnight ? 0.5 : 0.3).delay(midnight ? 0.25 : 0.12) : .easeIn(duration: 0.15), value: model.shown)
+            if let arrow = model.arrow {
+                // Turned up or down: an arrow by the spectrum's reach, where it's dragged.
+                Image(systemName: arrow.up ? "arrow.up" : "arrow.down")
+                    .notchSymbol(size: 11, weight: .bold)
+                    .foregroundStyle(midnight ? Midnight.starlight : .white)
+                    .shadow(color: midnight ? Midnight.moonlight.opacity(0.7) : .black.opacity(0.7), radius: midnight ? 5 : 3)
+                    .position(x: model.size.width - 26 - SideSpectrum.depth * CGFloat(model.volume ?? 1), y: min(max(arrow.y, 12), model.size.height - 12))
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+            }
         }
         .frame(width: model.size.width, height: model.size.height, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged(dragged).onEnded { _ in
+            if turningFrom.value != nil { model.dragged = Date() }
+            turningFrom.value = nil
+        })
+        .animation(.easeOut(duration: 0.2), value: model.arrow)
         .environment(\.notchTheme, model.theme)
+    }
+
+    /// Pressed and dragged up (louder) or down (quieter), from the volume it began at.
+    private func dragged(_ drag: DragGesture.Value) {
+        guard given == nil else { return }
+        if turningFrom.value == nil {
+            // Up or down, not across.
+            guard abs(drag.translation.height) > abs(drag.translation.width) else { return }
+            turningFrom.value = model.volume ?? 0.5
+        }
+        turn(to: (turningFrom.value ?? 0.5) - Double(drag.translation.height) / 260, at: drag.location.y)
+    }
+
+    /// Spotify's volume to `volume`, said with an arrow (up or down) at `y` for a moment.
+    private func turn(to volume: Double, at y: CGFloat) {
+        let volume = min(max(volume, 0), 1), was = model.volume ?? volume
+        guard abs(volume - was) > 0.003 else { return }
+        model.volume = volume
+        model.loudness(volume)
+        let arrow = UpNextModel.Arrow(up: volume > was, y: y, at: Date())
+        model.arrow = arrow
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            if model.arrow == arrow { model.arrow = nil }
+        }
     }
 
     private func rowsView(midnight: Bool) -> some View {
@@ -305,7 +391,10 @@ struct UpNextView: View {
             }
             ForEach(Array(rows.prefix(3).enumerated()), id: \.element.item.id) { index, row in
                 // The song now: played or paused; a later one: skipped to.
-                Button { index == 0 ? model.play() : model.skip(index) } label: {
+                Button {
+                    guard Date().timeIntervalSince(model.dragged) > 0.3 else { return }
+                    index == 0 ? model.play() : model.skip(index)
+                } label: {
                     line(row.item, cover: row.cover, size: Self.sizes[index], first: index == 0, midnight: midnight)
                         .contentShape(Rectangle())
                 }
@@ -325,35 +414,14 @@ struct UpNextView: View {
             }
         }
         .offset(x: swiping.value.nudge)
-        .overlay(alignment: .bottomTrailing) { volumeRow(midnight: midnight).padding(.bottom, -30) }
         .padding(.vertical, 14)
         .padding(.leading, 18)
         .padding(.trailing, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-        .padding(.bottom, 28)
         // Two fingers across: the next song, or the one before, as the notch's cover does.
         .background { if given == nil { ScrollReader { swiped($0) } } }
         .animation(.easeOut(duration: 0.25), value: queue.current)
         .animation(.easeOut(duration: 0.25), value: queue.next)
-    }
-
-    /// Spotify's own volume (not the Mac's): a speaker and a slider, right-aligned under the rows.
-    @ViewBuilder private func volumeRow(midnight: Bool) -> some View {
-        if let volume = model.volume {
-            HStack(spacing: 7) {
-                Image(systemName: volume < 0.01 ? "speaker.slash.fill" : volume < 0.5 ? "speaker.wave.1.fill" : "speaker.wave.2.fill")
-                    .notchSymbol(size: 10, weight: .semibold)
-                    .foregroundStyle(.white.opacity(0.7))
-                    .frame(width: 16)
-                VolumeSlider(value: volume, midnight: midnight) { value in
-                    model.volume = value
-                    model.loudness(value)
-                }
-                .frame(width: 128, height: 14)
-            }
-            .shadow(color: .black.opacity(midnight ? 0 : 0.6), radius: 3)
-            .help("Spotify's volume (the Mac's is the notch's)")
-        }
     }
 
     /// Across the rows with two fingers: the next song (left) or the one before (right), once a
@@ -366,6 +434,10 @@ struct UpNextView: View {
         swipe.travel.height += input.fingerDelta.height
         if swipe.across == nil, hypot(swipe.travel.width, swipe.travel.height) >= 6 {
             swipe.across = abs(swipe.travel.width) > abs(swipe.travel.height)
+        }
+        if swipe.across == false {
+            // Up or down: Spotify's volume, as the notch's cover turns the Mac's.
+            turn(to: (model.volume ?? 0.5) - Double(input.fingerDelta.height) / 300, at: model.list.midY)
         }
         if swipe.across == true {
             swipe.nudge = 18 * tanh(swipe.travel.width / 70)
@@ -526,32 +598,6 @@ struct SideSwipe {
     var nudge: CGFloat = 0
 }
 
-/// Spotify's volume, as a thin slider in either look: dragged or clicked along.
-struct VolumeSlider: View {
-    let value: Double
-    let midnight: Bool
-    let set: (Double) -> Void
-
-    var body: some View {
-        GeometryReader { geometry in
-            let width = geometry.size.width
-            ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(midnight ? 0.18 : 0.25)).frame(height: 3)
-                Capsule().fill(midnight ? Midnight.silver : Color.white).frame(width: max(width * value, 3), height: 3)
-                Circle().fill(midnight ? Midnight.starlight : Color.white)
-                    .frame(width: 10, height: 10)
-                    .shadow(color: midnight ? Midnight.moonlight.opacity(0.6) : .black.opacity(0.4), radius: midnight ? 4 : 2)
-                    .offset(x: (width - 10) * value)
-            }
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                set(min(max(drag.location.x / max(width, 1), 0), 1))
-            })
-        }
-    }
-}
-
 /// The music's spectrum down the screen's edge, drawn as the notch's is: a smooth curve out from
 /// the edge filled in the cover's colors (sweeping toward a neighbouring hue, darkening toward the
 /// edge as the notch's does toward its baseline), a bright line along it and a fainter one where it
@@ -567,6 +613,8 @@ struct SideSpectrum: View {
     let size: CGSize
     let midnight: Bool
     var accent: NSColor = .white
+    /// Spotify's volume, 0 to 1: the spectrum's as tall as it's loud (louder, taller).
+    var loudness: Double = 1
     @StateObject private var side = SideLevels()
 
     /// How far out from the edge the loudest goes.
@@ -577,7 +625,8 @@ struct SideSpectrum: View {
             let levels = heard ?? side.levels
             let held = heard.map { $0.map { min($0 + 0.08, 1) } } ?? side.held
             guard !levels.isEmpty else { return }
-            let curve = Self.points(levels, center: center, height: size.height, edge: size.width)
+            let reach = max(CGFloat(loudness), 0.06)
+            let curve = Self.points(levels, center: center, height: size.height, edge: size.width, scale: reach)
             let fillPath = Self.path(curve, closedAt: size.width)
             let (color, neighbour) = Self.colors(accent)
             if midnight {
@@ -590,7 +639,7 @@ struct SideSpectrum: View {
                 canvas.fill(fillPath, with: .linearGradient(Gradient(colors: [.black.opacity(0.8), .black.opacity(0)]),
                                                            startPoint: CGPoint(x: size.width, y: 0), endPoint: CGPoint(x: size.width - Self.depth, y: 0)))
             }
-            let trail = Self.path(Self.points(held, center: center, height: size.height, edge: size.width), closedAt: nil)
+            let trail = Self.path(Self.points(held, center: center, height: size.height, edge: size.width, scale: reach), closedAt: nil)
             canvas.stroke(trail, with: .color(midnight ? Midnight.silver.opacity(0.35) : .white.opacity(0.3)),
                           style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: midnight ? [0.1, 2.6] : []))
             canvas.stroke(Self.path(curve, closedAt: nil), with: .color(midnight ? Midnight.white.opacity(0.9) : .white.opacity(0.9)),
@@ -614,14 +663,14 @@ struct SideSpectrum: View {
 
     /// The curve's points, from the top down: each band out from the edge by its level, quieted
     /// toward the ends; the lows by `center`, the highs toward the top and the foot.
-    nonisolated static func points(_ levels: [Float], center: CGFloat, height: CGFloat, edge: CGFloat) -> [CGPoint] {
+    nonisolated static func points(_ levels: [Float], center: CGFloat, height: CGFloat, edge: CGFloat, scale: CGFloat = 1) -> [CGPoint] {
         guard levels.count > 1, height > 0 else { return [] }
         let count = levels.count
         func point(_ index: Int, up: Bool) -> CGPoint {
             let away = CGFloat(index) / CGFloat(count - 1)
             let quiet = pow(1 - away, 1.4)
             let y = up ? center - away * center : center + away * (height - center)
-            return CGPoint(x: edge - 1.5 - CGFloat(min(max(levels[index], 0), 1)) * depth * quiet, y: y)
+            return CGPoint(x: edge - 1.5 - CGFloat(min(max(levels[index], 0), 1)) * depth * scale * quiet, y: y)
         }
         return (0..<count).reversed().map { point($0, up: true) } + (1..<count).map { point($0, up: false) }
     }

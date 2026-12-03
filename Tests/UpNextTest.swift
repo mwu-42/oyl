@@ -65,6 +65,9 @@ enum UpNextTest {
         let middle = curve.min { abs($0.y - 300) < abs($1.y - 300) }, ends = curve.filter { $0.y < 15 || $0.y > 485 }
         check(curve.count == 95 && (middle.map { 360 - $0.x } ?? 0) > SideSpectrum.depth * 0.95 && ends.allSatisfy { 360 - $0.x < 8 },
               "the spectrum's curve out furthest by the list, quieted to nothing up and down, top to foot")
+        let quieter = SideSpectrum.points([Float](repeating: 1, count: 48), center: 300, height: 500, edge: 360, scale: 0.5)
+        let quietMiddle = quieter.min { abs($0.y - 300) < abs($1.y - 300) }
+        check(abs((360 - (quietMiddle?.x ?? 0)) - SideSpectrum.depth * 0.5) < 3, "at half the volume, the spectrum half as tall")
         check(UpNext.calls(NSPoint(x: 1511, y: frame.maxY + 20), screen: screen, frame: frame) && !UpNext.calls(NSPoint(x: 1511, y: frame.maxY + 40), screen: screen, frame: frame),
               "called a little over the list too, not far over it")
 
@@ -86,6 +89,7 @@ enum UpNextTest {
             model.shown = true
             model.volume = 0.6
             model.accent = .systemOrange
+            model.arrow = UpNextModel.Arrow(up: true, y: 200, at: Date())
             let view = UpNextView(model: model, queue: .shared, given: given, heard: heard)
                 .padding(.leading, 40)
                 .background(look == .midnight ? Color(white: 0.2) : Color(white: 0.45))
