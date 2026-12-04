@@ -145,7 +145,7 @@ Oyl watches for agents on any Mac with its **agent radar**: a list of the agents
 | Kind | Agents | How Oyl tells |
 |---|---|---|
 | Claude | Claude Code, the Claude app's chats, Cowork tasks | Claude Code's hooks; the app's window (even on another Space); Cowork's transcripts |
-| In a browser tab | Muse, ChatGPT, Claude, Gemini, Perplexity, Grok, Copilot, DeepSeek, Le Chat, Manus, Lovable, v0, Bolt, Replit | The page offering to stop while it works, or asking you to approve something |
+| In a browser tab | Muse, ChatGPT, Claude, Gemini, Perplexity, Grok, Copilot, DeepSeek, Le Chat, Manus, Lovable, v0, Bolt, Replit | The page offering to stop while it works, or asking you to approve something (an Allow, Approve or Confirm with a Deny or Cancel beside it, as a prompt has; not a lone or past-tense one, or a cookie banner) |
 | Apps | ChatGPT, Codex, Perplexity | Their windows, the same way |
 | In a terminal or editor | Codex, Gemini CLI, Aider, OpenCode, Goose, Amp, Cursor Agent, Crush, Qwen Code, Copilot CLI | How busy the program is (one streaming a reply uses a steady few percent of a core) |
 | Note takers | Granola | The microphone (macOS tells any app which app has it) |

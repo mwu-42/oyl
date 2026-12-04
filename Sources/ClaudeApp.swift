@@ -203,7 +203,7 @@ final class ClaudeAppChats: @unchecked Sendable {
 
     private static let log = Logger(subsystem: "local.nott", category: "claude")
 
-    private static func ancestors(of element: AXUIElement, levels: Int) -> [AXUIElement] {
+    static func ancestors(of element: AXUIElement, levels: Int) -> [AXUIElement] {
         var found: [AXUIElement] = []
         var current = element
         for _ in 0..<levels {

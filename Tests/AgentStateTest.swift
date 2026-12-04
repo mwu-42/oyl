@@ -26,6 +26,12 @@ enum AgentStateTest {
               "idle: says nothing new")
         check(AgentInbox.activity(after: "Notification", ["notification_type": "agent_needs_input", "message": "a question"])?.0 == .waiting,
               "an agent's question: waiting on you")
+        check(WebAgents.saysYes("Allow once") && WebAgents.saysYes("Approve plan") && WebAgents.saysYes("Confirm"),
+              "a page's yes: allow, approve or confirm first")
+        check(!WebAgents.saysYes("Allowed") && !WebAgents.saysYes("Always allow") && !WebAgents.saysYes("Confirmed")
+              && !WebAgents.saysYes("Cookie settings: allow all") && !WebAgents.saysYes("")
+              && !WebAgents.saysYes("Allow all") && !WebAgents.saysYes("Confirm my choices"),
+              "not a yes: a past tense, an always, a word further in, a cookie banner")
 
         func line(_ entry: [String: Any]) -> String { String(data: try! JSONSerialization.data(withJSONObject: entry), encoding: .utf8)! }
         let over = [line(["type": "user", "message": ["role": "user", "content": "do it"]]),

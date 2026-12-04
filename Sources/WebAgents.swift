@@ -9,8 +9,9 @@ import ApplicationServices
 /// Claude app's window is (see `ClaudeAppChats`): working while it offers to stop or pause what
 /// it's doing, or to let you take over, and what the page says is changing (Muse leaves its Stop
 /// up once it's finished, its page still); wanting you while it asks you to approve or confirm
-/// something. Every window showing it is read (a chat in one, a side chat in another); one's
-/// working only for so long, as answering you takes: offering to stop for longer, it's at a
+/// something (a yes, Allow, Approve or Confirm, with a no beside it, as a prompt shows them: not a
+/// lone Allow on a settings page, or a chat's "Allowed"). Every window showing it is read (a
+/// chat in one, a side chat in another); one's working only for so long, as answering you takes: offering to stop for longer, it's at a
 /// task of its own in the background (Muse keeps them, on a schedule), not answering. In a tab
 /// behind others, it's as it was last seen, for as long.
 ///
@@ -296,10 +297,30 @@ final class WebAgents: @unchecked Sendable {
                 role == "AXWebArea" && Self.isOn(site, Self.address(of: element))
             }) else { continue }
             let working = Self.working.contains { !Self.buttons(in: area, matching: $0).isEmpty }
-            let asking = Self.asking.contains { !Self.buttons(in: area, matching: $0).isEmpty }
+            let asking = Self.isAsking(in: area)
             pages.append((Self.address(of: area), working, working ? Self.signature(of: area) : nil, asking))
         }
         return pages
+    }
+
+    /// Whether the page is asking you: a button that says yes, beside one that says no.
+    private static func isAsking(in area: AXUIElement) -> Bool {
+        let yeses = asking.flatMap { buttons(in: area, matching: $0) }.filter { saysYes(label(of: $0)) }
+        guard !yeses.isEmpty else { return false }
+        let nos = (ClaudeAppChats.denials + ["Cancel"]).flatMap { buttons(in: area, matching: $0) }
+        return yeses.contains { yes in
+            let near = ClaudeAppChats.ancestors(of: yes, levels: 4)
+            return nos.contains { no in ClaudeAppChats.ancestors(of: no, levels: 4).contains { up in near.contains { CFEqual($0, up) } } }
+        }
+    }
+
+    /// Whether a button's label says yes to something: its first word Allow, Approve or Confirm
+    /// ("Allow once", "Approve plan"), not "Allowed", "Confirmed" or "Always allow", nor a cookie
+    /// banner's "Allow all" or "Confirm my choices".
+    static func saysYes(_ label: String) -> Bool {
+        let words = label.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init)
+        guard let first = words.first, asking.contains(where: { $0.lowercased() == first }) else { return false }
+        return !words.contains { ["all", "cookies", "choices"].contains($0) }
     }
 
     // MARK: Accessibility
