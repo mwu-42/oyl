@@ -54,6 +54,9 @@ enum MissionGroupsTest {
         check(!named[0].isShut && MissionName(id: "s", name: "x", frame: CGRect(x: 0, y: 0, width: 90, height: 24)).isShut,
               "a picture's opened out; a name-high row's shut")
         check(named[0].bar.minY > frames[1].maxY && named[0].bar.width == frames[1].width, "opened out, the bar's under the picture, as wide as it")
+        let strip = MissionName.strip(named)
+        check(strip.map { s in named.allSatisfy { s.contains($0.bar) } && s.minX < named[0].bar.minX && s.maxX > named[1].bar.maxX } == true
+              && MissionName.strip([]) == nil, "one long bar under them all, a little past either end")
 
         // Desktops combined into one fullscreen Space: their group done away with, if it took them all.
         let display: [String: Any] = ["Spaces": [
@@ -284,8 +287,9 @@ enum MissionGroupsTest {
             marksModel.shown = true
             marksModel.marks = MissionMark.marks(frames: frames, groups: [nil, school, school, play, nil, school, play])
             let names = ["desktop 1", "writing", "safari", "music", "mail", "notes", "photos"]
-            marksModel.names = MissionName.names(frames: frames, named: [(id: "0", name: nil), (id: "1", name: "Writing"), (id: "2", name: "CS 106B problem set and its long name"),
-                                                                         (id: "3", name: nil), (id: "4", name: "Email"), (id: "5", name: nil), (id: "6", name: nil)])
+            // Every desktop's name (as Oyl's list calls them, given or not), as the app has them.
+            marksModel.names = MissionName.names(frames: frames, named: [(id: "0", name: "desktop 1"), (id: "1", name: "Writing"), (id: "2", name: "CS 106B problem set and its long name"),
+                                                                         (id: "3", name: "music"), (id: "4", name: "Email"), (id: "5", name: "notes"), (id: "6", name: "photos")])
             // One being typed over (right-clicked): what's typed, in the middle, a caret after it.
             marksModel.editing = "4"
             marksModel.draft = "email + cal"

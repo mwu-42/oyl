@@ -86,6 +86,14 @@ struct MissionName: Identifiable, Equatable {
     /// macOS's name there and a little over.
     static let barHeight: CGFloat = 22
 
+    /// The one long bar under the row's names: theirs end to end, 16 points past either end and a
+    /// few over and under, so all of macOS's names under it are covered (nil, with none).
+    static func strip(_ names: [MissionName]) -> CGRect? {
+        guard let first = names.first else { return nil }
+        let all = names.dropFirst().reduce(first.bar) { $0.union($1.bar) }
+        return all.insetBy(dx: -16, dy: -3)
+    }
+
     /// Where Oyl's name goes: over the shut row's name, or under the picture, where macOS's is.
     var bar: CGRect {
         isShut ? frame.insetBy(dx: -2, dy: 0).union(CGRect(x: frame.midX - 1, y: frame.midY - 10, width: 2, height: 20))
@@ -547,6 +555,14 @@ struct MissionMarksView: View {
     var body: some View {
         let midnight = model.theme == .midnight
         ZStack(alignment: .topLeading) {
+            // One long bar of the row's grey under all its names, end to end and a little over,
+            // so none of macOS's own shows round the edges or between them.
+            if let strip = MissionName.strip(model.names) {
+                Rectangle()
+                    .fill(MissionNameView.ground)
+                    .frame(width: strip.width, height: strip.height)
+                    .offset(x: strip.minX, y: strip.minY)
+            }
             ForEach(model.names) { name in
                 MissionNameView(name: name, model: model)
                     .frame(width: name.bar.width, height: name.bar.height)
@@ -602,7 +618,7 @@ private struct MissionNameView: View {
     /// seemed lighter, and the bar came out lighter than the row).
     /// shortcut: one reading, in light mode; if the row's grey is ever another (dark mode, another
     /// macOS), read it again.
-    static let ground = Color(red: 58 / 255, green: 58 / 255, blue: 58 / 255)
+    nonisolated static let ground = Color(red: 58 / 255, green: 58 / 255, blue: 58 / 255)
     static let ink = Color.white
 
     var body: some View {

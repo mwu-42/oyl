@@ -227,7 +227,7 @@ A window resets five hours after it starts, so starting it early makes it reset 
 
 While macOS's Mission Control is open, Oyl reads its row of desktops through Accessibility (only reads: nothing is pressed, and every click goes through).
 
-- **Names in Mission Control:** each desktop shows the name Oyl's list gives it, in place of macOS's "Desktop 2". It sits under each picture on a bar of Mission Control's own grey, in white, so it blends into the row. **Right-click a name to rename it** right there (a click still goes to the desktop, as macOS's own name does): Return keeps it (in Oyl's list and on the menu bar too), Escape doesn't, and leaving Mission Control keeps what's typed.
+- **Names in Mission Control:** each desktop shows the name Oyl's list gives it, in place of macOS's "Desktop 2". It sits under each picture, in white, on one long bar of Mission Control's own grey that runs under the whole row, so none of macOS's names show between or round them. **Right-click a name to rename it** right there (a click still goes to the desktop, as macOS's own name does): Return keeps it (in Oyl's list and on the menu bar too), Escape doesn't, and leaving Mission Control keeps what's typed.
 - **Groups in Mission Control:** each group's run of desktops is marked under the row with its name. A group whose desktops aren't next to each other is marked split, in dashed amber, its parts linked, so you can drag them back together.
 - Both go the instant you leave: a click on a desktop or window, Escape, the Mission Control key, Control-arrow, or three fingers down.
 - While Mission Control, App Exposé or Show Desktop is up, the notch, the Oyls and the Dock keep out of the way.
