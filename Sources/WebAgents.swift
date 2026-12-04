@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import os
 
 /// Agents that work in a browser tab, which (like the Claude app's chats) have no hooks: Meta's
 /// Muse, at muse.ai, ChatGPT, Gemini and the rest the radar has (see `AgentRadar`), and any site
@@ -95,6 +96,9 @@ final class WebAgents: @unchecked Sendable {
     /// What each page working said (see `signature`), and when that last changed.
     private var said: [String: (signature: Int, changed: Date)] = [:]
     private var last: [Agent] = []
+    /// The yes and no buttons last seen on an asking page, so each is logged once.
+    private var loggedAsking: [String] = []
+    private static let log = Logger(subsystem: "local.nott", category: "web")
 
     /// `report` gets the agents whenever they change, on `queue`.
     init(report: @escaping @Sendable ([Agent]) -> Void) {
@@ -297,21 +301,31 @@ final class WebAgents: @unchecked Sendable {
                 role == "AXWebArea" && Self.isOn(site, Self.address(of: element))
             }) else { continue }
             let working = Self.working.contains { !Self.buttons(in: area, matching: $0).isEmpty }
-            let asking = Self.isAsking(in: area)
+            let (asking, labels) = Self.isAsking(in: area)
+            if labels != loggedAsking {
+                loggedAsking = labels
+                // Just the buttons' own short labels, never what the page says.
+                if !labels.isEmpty {
+                    Self.log.notice("\(site.host, privacy: .public) \(asking ? "asking" : "not asking"): \(labels.joined(separator: " | "), privacy: .public)")
+                }
+            }
             pages.append((Self.address(of: area), working, working ? Self.signature(of: area) : nil, asking))
         }
         return pages
     }
 
-    /// Whether the page is asking you: a button that says yes, beside one that says no.
-    private static func isAsking(in area: AXUIElement) -> Bool {
+    /// Whether the page is asking you: a button that says yes, beside one that says no; and the
+    /// short labels of the yeses and nos found (none when there's no yes).
+    private static func isAsking(in area: AXUIElement) -> (Bool, [String]) {
         let yeses = asking.flatMap { buttons(in: area, matching: $0) }.filter { saysYes(label(of: $0)) }
-        guard !yeses.isEmpty else { return false }
+        guard !yeses.isEmpty else { return (false, []) }
         let nos = (ClaudeAppChats.denials + ["Cancel"]).flatMap { buttons(in: area, matching: $0) }
-        return yeses.contains { yes in
+        let labels = (yeses + nos).map(label(of:)).filter { $0.count <= 32 }
+        let asking = yeses.contains { yes in
             let near = ClaudeAppChats.ancestors(of: yes, levels: 4)
             return nos.contains { no in ClaudeAppChats.ancestors(of: no, levels: 4).contains { up in near.contains { CFEqual($0, up) } } }
         }
+        return (asking, labels)
     }
 
     /// Whether a button's label says yes to something: its first word Allow, Approve or Confirm
