@@ -153,6 +153,7 @@ Oyl watches for agents on any Mac with its **agent radar**: a list of the agents
 - **Watch anything else:** bring up the app or site and right-click the notch, **Watch it as an Agent**. **Stop Watching** takes it off.
 - **Finding new ones:** every half minute Oyl checks which apps hold a connection open to an AI service (OpenAI, Anthropic, Mistral, Groq, OpenRouter, Deepgram…). One that keeps doing so is offered once at the foot of the Oyls page: "Notion seems to use AI. Watch it as an agent?"
 - An agent's Oyl goes when its session ends, or after ten minutes idle, and comes back as soon as it's at work again (Cowork's after a quarter of an hour).
+- **Working or done, for Claude Code:** a Claude whose turn is over but whose agents are still at work in the background shows as working on them ("2 agents at work in the background"), and is done (with its sound) only once they are. One of its agents finishing doesn't change it. A Claude marked working that's gone quiet for 15 seconds is checked in its transcript: if its turn's over there (stopped with Esc, one of its own commands, an event lost), it's no longer shown at work.
 
 ### Sounds when Claude's done
 

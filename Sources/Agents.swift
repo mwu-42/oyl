@@ -56,6 +56,9 @@ struct AgentSession: Identifiable, Equatable {
     var isClaude = true     // Claude's, so its Oyl wears Claude's cap (Muse's doesn't)
     var hat: Color?         // another agent's hat, while it works (black if nil)
     var transcript: String? // Claude Code's transcript of it
+    /// Its agents still at work in the background, as Claude Code last told (at its turn's end,
+    /// or one of them finishing): while there are any, it's not done.
+    var background = 0
 
     var summary: String { detail ?? activity.title }
 }
@@ -559,6 +562,7 @@ final class AgentMonitor: ObservableObject {
             }
             if let host = event.host { session.host = host }
             if event.pid > 0 { session.pid = event.pid }
+            if let background = event.background { session.background = background }
             session.lastEvent = now
             if let activity = event.activity {
                 if activity != session.activity { session.since = now }
@@ -581,16 +585,21 @@ final class AgentMonitor: ObservableObject {
                             : now.timeIntervalSince(session.lastEvent) > 3 * 3600
         }
         sessions.removeAll { Self.hasRested($0, at: now) }
-        // Stopped with Esc, Claude Code doesn't say so (its Stop hook doesn't run), but its
-        // transcript does: one quiet a little while at work is looked at, each time it's changed.
-        for index in sessions.indices where sessions[index].activity.priority >= 2
-            && now.timeIntervalSince(sessions[index].lastEvent) > 15 {
-            guard let path = sessions[index].transcript else { continue }
+        // At work as last told, but its turn may be over without its saying so (stopped with Esc,
+        // when its Stop hook doesn't run; one of its own commands; an event lost; one of its agents
+        // finishing after its turn was over): one quiet a little while is looked at in its
+        // transcript, each time that's changed, and if its turn's over there (its last message
+        // Claude's, ending it), it's not at work. Unless it's waiting on its agents in the
+        // background, which say nothing in its transcript till they report (unless that's long).
+        for index in sessions.indices where sessions[index].activity.priority >= 2 {
+            let quiet = now.timeIntervalSince(sessions[index].lastEvent)
+            guard quiet > 15, sessions[index].background == 0 || quiet > 600, let path = sessions[index].transcript else { continue }
             let url = URL(fileURLWithPath: path)
             let changed = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
             guard let changed, transcriptsRead[path] != changed else { continue }
             transcriptsRead[path] = changed
-            if AgentInbox.wasInterrupted(url) {
+            if AgentLife.verdict(url) == true {
+                sessions[index].background = 0
                 sessions[index].activity = .idle
                 sessions[index].detail = nil
                 sessions[index].since = now
@@ -625,6 +634,8 @@ struct AgentEvent: Sendable {
     let transcript: String?
     /// The file it's just written or edited, if that's what it's done.
     var wrote: String? = nil
+    /// Its agents still at work in the background, if the event says (Stop, SubagentStop).
+    var background: Int? = nil
 }
 
 /// The folder Claude Code's hook drops events in, and reading them back.
@@ -717,7 +728,8 @@ enum AgentInbox {
                               cwd: hook["cwd"] as? String,
                               host: host(entry: wrapper["entry"] as? String, term: wrapper["term"] as? String),
                               pid: Int32(wrapper["pid"] as? Int ?? 0), activity: doing?.0, detail: doing?.1,
-                              transcript: hook["transcript_path"] as? String, wrote: wrote(after: name, hook))
+                              transcript: hook["transcript_path"] as? String, wrote: wrote(after: name, hook),
+                              background: backgroundAgents(hook))
         }
     }
 
@@ -728,13 +740,30 @@ enum AgentInbox {
         return input["file_path"] as? String ?? input["notebook_path"] as? String
     }
 
+    /// Its agents still at work in the background, by the list Claude Code gives with its Stop
+    /// and SubagentStop events (nil, without one): subagents and workflows not yet finished, not
+    /// a command left running in the background (a server, say, which needn't ever end).
+    static func backgroundAgents(_ hook: [String: Any]) -> Int? {
+        guard let tasks = hook["background_tasks"] as? [[String: Any]] else { return nil }
+        let finished: Set<String> = ["completed", "complete", "done", "failed", "error", "killed", "stopped", "cancelled", "canceled"]
+        return tasks.filter { task in
+            let type = (task["type"] as? String ?? "").lowercased()
+            let agentLike = type.contains("agent") || type.contains("workflow") || task["agent_type"] != nil
+            return agentLike && !finished.contains((task["status"] as? String ?? "").lowercased())
+        }.count
+    }
+
     /// What the agent is doing after this event, and a line about it; nil if the event doesn't say.
-    private static func activity(after name: String, _ hook: [String: Any]) -> (AgentActivity, String?)? {
+    static func activity(after name: String, _ hook: [String: Any]) -> (AgentActivity, String?)? {
         switch name {
         case "SessionStart":
             return (.idle, nil)
-        case "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "SubagentStop":
+        case "UserPromptSubmit", "PostToolUse", "PostToolUseFailure":
             return (.thinking, nil)
+        case "SubagentStop":
+            // One of its agents done: it says nothing of the session itself (its own turn may
+            // well be over, or go on); what it does next does, or its transcript (see `tidy`).
+            return nil
         case "PreCompact":
             return (.thinking, "compacting the conversation")
         case "PreToolUse":
@@ -742,11 +771,17 @@ enum AgentInbox {
         case "PermissionRequest":
             return (.waiting, (hook["tool_name"] as? String).map { "asking to use \(toolName($0))" })
         case "Notification":
-            // Permission prompts are announced here too. "Waiting for your input" only means
-            // it's idle, which it already shows.
+            // A permission prompt, or a question for you, is waiting on you. "Waiting for your
+            // input" (idle_prompt) only means it's idle, which it already shows.
             let message = hook["message"] as? String ?? ""
+            let asking: Set<String> = ["permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "agent_needs_input"]
+            if let type = hook["notification_type"] as? String { return asking.contains(type) ? (.waiting, message.isEmpty ? nil : message) : nil }
             return message.localizedCaseInsensitiveContains("permission") ? (.waiting, message) : nil
         case "Stop":
+            // Its turn's over, but not its work while its agents in the background are at it.
+            if let count = backgroundAgents(hook), count > 0 {
+                return (.thinking, count == 1 ? "an agent at work in the background" : "\(count) agents at work in the background")
+            }
             return (.done, nil)
         case "StopFailure":
             return (.done, "stopped on an error")
