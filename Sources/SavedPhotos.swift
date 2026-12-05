@@ -147,8 +147,8 @@ final class SavedPhotos: NSObject, PHPhotoLibraryChangeObserver {
 
     // MARK: Into Downloads
 
-    /// Those saved from Messages since they were last copied (since it was turned on, the first
-    /// time), not yet copied; and from then on, it's since the newest of them.
+    /// Those saved from Messages since it was turned on, not yet copied. (Not since the newest
+    /// copied: one saved on an iPhone comes in later, as added when it was saved there.)
     nonisolated private static func newFromMessages(_ saved: [(asset: PHAsset, added: Date, fromMessages: Bool)]) -> [PHAsset] {
         let defaults = UserDefaults.standard
         guard Feature.messagesToDownloads.isOn else {
@@ -161,8 +161,7 @@ final class SavedPhotos: NSObject, PHPhotoLibraryChangeObserver {
         }
         let copied = Set(defaults.stringArray(forKey: copiedKey) ?? [])
         let fresh = saved.filter { $0.fromMessages && $0.added > since && !copied.contains($0.asset.localIdentifier) }
-        guard let newest = fresh.map(\.added).max() else { return [] }
-        defaults.set(newest, forKey: sinceKey)
+        guard !fresh.isEmpty else { return [] }
         // Remembered so the shelf shows Downloads' copy, not its own; the last few hundred.
         defaults.set(Array(((defaults.stringArray(forKey: copiedKey) ?? []) + fresh.map(\.asset.localIdentifier)).suffix(300)), forKey: copiedKey)
         return fresh.map(\.asset)
