@@ -55,6 +55,8 @@ enum Feature: String, CaseIterable, Sendable {
     // The Dock's shelf, and what's on it: screenshots, what's been saved, and what Claude Code's
     // written or edited.
     case shelf, screenshotsShelf, savedShelf, claudeShelf, labelScreenshots, hidesMacDock
+    /// A photo saved from Messages into Photos copied into Downloads too (see `SavedPhotos`).
+    case messagesToDownloads
     /// What comes by AirDrop shown on the shelf, not in a Finder window (see `AirDropReveal`).
     case airDropShelf
     /// Apps asking for you marked along the bottom edge, rather than bouncing in the macOS Dock.

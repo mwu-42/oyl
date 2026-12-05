@@ -211,7 +211,7 @@ enum Converter {
     }
 
     /// "Name.ext", or "Name 2.ext", and so on, whichever's free.
-    private static func unused(_ name: String, in folder: URL) -> URL {
+    static func unused(_ name: String, in folder: URL) -> URL {
         let files = FileManager.default
         let first = folder.appendingPathComponent(name)
         guard files.fileExists(atPath: first.path) else { return first }

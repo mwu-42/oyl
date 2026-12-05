@@ -280,6 +280,7 @@ The shelf (Recent, the tray button in the Dock) keeps what's new in one row, new
 - **Select several:** click, shift-click or ⌘-click; they drag out and convert together.
 - **⌘-drag to use once:** the file goes where it's dropped, then into the Trash.
 - **Screenshot labels:** each screenshot is labeled with what's in it, read on the Mac (Vision reads its text; Apple's on-device model sums it up where Apple Intelligence is on). Thirty seconds on, the file is renamed to the label, unless it's been dragged somewhere meanwhile.
+- **Texted photos into Downloads:** a photo or video you save from Messages into Photos is copied into Downloads too (Settings › Dock, the shelf), from when it's turned on, and is then on the shelf once, from Downloads. Photos doesn't say publicly which app saved a photo, so this goes by its being one of Shared with You's (what Messages was sent) saved to the library.
 - **AirDrop shows up on the shelf**, not in a Finder window (which, over a fullscreen app, would take you to a desktop): the Dock comes up, the shelf opens, and what came is picked out on it. Every other app's Show in Finder is still Finder's.
 
 ### Quick Look

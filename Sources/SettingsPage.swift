@@ -330,6 +330,7 @@ struct SettingsPage: View {
                 feature(.shelf, "the shelf", "in the Dock: what's recent, to drag anywhere or convert"),
                 feature(.screenshotsShelf, "screenshots on it", "your latest screenshots (light green)"),
                 feature(.savedShelf, "downloads on it", "what's just been downloaded, AirDropped or saved from a text (blue)"),
+                feature(.messagesToDownloads, "texted photos into Downloads", "a photo or video you save from Messages to Photos copied into Downloads too, from when this is on (it's read from Photos, so it works while downloads are on the shelf)"),
                 feature(.airDropShelf, "AirDrops shown on it", "what comes by AirDrop: the Dock up, the shelf open and it picked out, not a Finder window (other apps' Show in Finder is still Finder's)"),
                 feature(.claudeShelf, "Claude's files on it", "what Claude Code's just written or edited (orange)"),
             ]
