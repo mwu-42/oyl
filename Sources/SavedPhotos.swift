@@ -30,6 +30,9 @@ final class SavedPhotos: NSObject, PHPhotoLibraryChangeObserver {
     nonisolated private static let queue = DispatchQueue(label: "oyl.SavedPhotos", qos: .utility)
     nonisolated private static let sinceKey = "messagesToDownloads.since"
     nonisolated private static let copiedKey = "messagesToDownloads.copied"
+    /// Asked for once, from before it was on too: the newest this many photos saved from Messages
+    /// (`defaults write local.nott messagesToDownloads.newest -int 6`, then Oyl opened again).
+    nonisolated private static let newestKey = "messagesToDownloads.newest"
     nonisolated private static let log = Logger(subsystem: "local.nott", category: "photos")
 
     private var observing = false
@@ -160,7 +163,13 @@ final class SavedPhotos: NSObject, PHPhotoLibraryChangeObserver {
             return []
         }
         let copied = Set(defaults.stringArray(forKey: copiedKey) ?? [])
-        let fresh = saved.filter { $0.fromMessages && $0.added > since && !copied.contains($0.asset.localIdentifier) }
+        let asked = defaults.integer(forKey: newestKey)
+        defaults.removeObject(forKey: newestKey)
+        let newest = Set(saved.filter { $0.fromMessages && $0.asset.mediaType == .image }.prefix(asked).map(\.asset.localIdentifier))
+        let fresh = saved.filter { saved in
+            let id = saved.asset.localIdentifier
+            return saved.fromMessages && (saved.added > since || newest.contains(id)) && !copied.contains(id)
+        }
         guard !fresh.isEmpty else { return [] }
         // Remembered so the shelf shows Downloads' copy, not its own; the last few hundred.
         defaults.set(Array(((defaults.stringArray(forKey: copiedKey) ?? []) + fresh.map(\.asset.localIdentifier)).suffix(300)), forKey: copiedKey)
