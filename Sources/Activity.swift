@@ -648,6 +648,7 @@ struct ClaudeUsageRows: View {
     @ObservedObject private var limit = ClaudeLimit.shared
     @ObservedObject private var usage = TokenUsage.shared
     @ObservedObject private var features = Features.shared
+    @AppStorage(ClaudeGraph.onlyKey) private var only = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -663,13 +664,21 @@ struct ClaudeUsageRows: View {
                     .zIndex(1)
             }
             // The year, a day to a square.
-            TokenGrid(history: usage.history, accounts: limit.accounts)
+            TokenGrid(history: limit.accounts.firstIndex { $0.name == only }.map { Self.history(usage.history, of: limit.accounts, at: $0) } ?? usage.history,
+                      accounts: limit.accounts)
         }
         .onAppear {
             limit.watch(true)
             limit.nudge()
         }
         .onDisappear { limit.watch(false) }
+    }
+
+    /// Each day's of the account at `index` alone (by its name; one no account has goes with the
+    /// first's, as on the graph).
+    static func history(_ history: [String: [String: Int]], of accounts: [ClaudeAccount], at index: Int) -> [String: [String: Int]] {
+        let names = Set(accounts.map(\.name)), name = accounts[index].name
+        return history.mapValues { $0.filter { $0.key == name || (index == 0 && !names.contains($0.key)) } }.filter { !$0.value.isEmpty }
     }
 
     /// "$0.42", "$12.40", "$318", "$1.2k"; under a cent, "<$0.01".
@@ -1106,7 +1115,8 @@ struct GraphPaging: Equatable {
 /// switches for tokens or what's spent and for how much shows (24 hours, a week, a month); swipe
 /// across it with two fingers (or click ‹ ›, there while the pointer's on it) to go back a span
 /// at a time, the span then said at its top right. Under it, the times, then a line for each
-/// account: its tokens, output and what they'd cost, on the page that's up.
+/// account: its tokens, output and what they'd cost, on the page that's up. Click an account's
+/// line to see only its (the year's grid too), and again for every account's.
 struct ClaudeGraph: View {
     let totals: TokenUsage.Totals?
     let accounts: [ClaudeAccount]
@@ -1117,6 +1127,9 @@ struct ClaudeGraph: View {
     var swipes = true
     @AppStorage("usage.claudeSpan") private var spanName = ClaudeSpan.today.rawValue
     @AppStorage("usage.claudeSpent") private var spent = false
+    @AppStorage(Self.onlyKey) private var only = ""
+    /// The account picked to see alone, by its name ("" for all: Claude Code's own's id is "").
+    static let onlyKey = "usage.claudeOnly"
     @StateObject private var paging = LocalState(GraphPaging())
     @StateObject private var pointing = LocalState(false)
     @Environment(\.notchTheme) private var theme
@@ -1164,10 +1177,25 @@ struct ClaudeGraph: View {
             .frame(height: 12)
             Spacer().frame(height: 6)
             ForEach(Array(accounts.enumerated()), id: \.element.id) { index, account in
-                legend(account, mark: index, span: span, page: page)
-                    .frame(height: 18)
+                let alone = only == account.name
+                Button { only = alone ? "" : account.name } label: {
+                    legend(account, mark: index, span: span, page: page)
+                        .frame(height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(accounts.count < 2)
+                .opacity(shown.contains { $0.account.name == account.name } ? 1 : 0.35)
+                .help(alone ? "showing only \(account.name)'s: click for every account's" : "click to see only \(account.name)'s")
             }
         }
+    }
+
+    /// The accounts on the graph, each with its place (its color): only the one picked, or all.
+    private var shown: [(mark: Int, account: ClaudeAccount)] {
+        let all = accounts.enumerated().map { (mark: $0.offset, account: $0.element) }
+        let picked = all.filter { $0.account.name == only }
+        return picked.isEmpty ? all : picked
     }
 
     private func series(_ account: ClaudeAccount) -> TokenUsage.Series {
@@ -1182,7 +1210,7 @@ struct ClaudeGraph: View {
 
     /// What's stacked in each slot, bottom up: each account's own, then its other computers', striped.
     private func segments(_ span: ClaudeSpan, page: Int) -> [(values: [Double], mark: Int, striped: Bool)] {
-        accounts.enumerated().flatMap { mark, account in
+        shown.flatMap { mark, account in
             [(span.values(series(account), spent: spent, page: page), mark, false)]
                 + remote(account, mark: mark).map { (span.values($0.series, spent: spent, page: page), mark, true) }
         }
@@ -1195,7 +1223,7 @@ struct ClaudeGraph: View {
         let stripes = segments.map(\.striped)
         let count = span.count
         let sums = (0..<count).map { slot in columns.reduce(0) { $0 + ($1.indices.contains(slot) ? $1[slot] : 0) } }
-        let peak = span.peak(accounts.map(series) + (totals?.remote ?? []).map(\.series), spent: spent)
+        let peak = span.peak(shown.map { series($0.account) } + shown.flatMap { remote($0.account, mark: $0.mark) }.map(\.series), spent: spent)
         // The slot it is now: the latest page's last.
         let current = page == 0 ? count - 1 : -1
         ZStack(alignment: .topLeading) {
@@ -1244,7 +1272,8 @@ struct ClaudeGraph: View {
                 // All of what's showing, every account's together (as the lines under it add up to);
                 // not the tallest bar, which it was, and which read as a total that was wrong.
                 let total = sums.reduce(0, +)
-                Text((spent ? ClaudeUsageRows.dollars(total) : ActivityPage.tokens(Int(total.rounded()))) + " total")
+                let alone = shown.count == 1 && accounts.count > 1 ? shown[0].account.name : nil
+                Text((spent ? ClaudeUsageRows.dollars(total) : ActivityPage.tokens(Int(total.rounded()))) + " " + (alone ?? "total"))
                     .notchFont(size: 9, weight: .medium, digits: true)
                     .foregroundStyle(.white.opacity(0.5))
                     .padding(.leading, 4)

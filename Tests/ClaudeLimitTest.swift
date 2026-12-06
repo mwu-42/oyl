@@ -7,6 +7,13 @@ import SwiftUI
 enum ClaudeLimitTest {
     static func run(render folder: String?) {
         let check = Harness.check
+        // One account's alone, on the year's grid: another computer's under an account no one here has goes with the first's.
+        let pair = [ClaudeAccount.default, ClaudeAccount(name: "personal", folder: URL(fileURLWithPath: "/tmp/none"))]
+        let days = ["2026-12-01": ["school": 5, "personal": 7], "2026-12-02": ["personal": 3], "2026-12-03": ["pc": 2]]
+        check(ClaudeUsageRows.history(days, of: pair, at: 1) == ["2026-12-01": ["personal": 7], "2026-12-02": ["personal": 3]],
+              "personal's alone: its days only")
+        check(ClaudeUsageRows.history(days, of: pair, at: 0) == ["2026-12-01": ["school": 5], "2026-12-03": ["pc": 2]],
+              "school's alone, with a name no account has")
         var calendar = Calendar(identifier: .gregorian)
         let la = TimeZone(identifier: "America/Los_Angeles")!
         calendar.timeZone = la
@@ -390,8 +397,9 @@ enum ClaudeLimitTest {
         pcShare.dailySpend = pcShare.daily.map { Double($0) / 50_000 }
         usage.remote = [TokenUsage.RemoteShare(device: "PC", account: "personal", series: pcShare)]
         for (name, look) in [("gargoyle", NotchTheme.standard), ("midnight", NotchTheme.midnight)] {
-            for (span, page) in ClaudeSpan.allCases.map({ ($0, 0) }) + [(ClaudeSpan.today, 1), (ClaudeSpan.week, 1)] {
+            for (span, page, only) in ClaudeSpan.allCases.map({ ($0, 0, "") }) + [(ClaudeSpan.today, 1, ""), (ClaudeSpan.week, 1, ""), (ClaudeSpan.week, 0, personal.name)] {
                 UserDefaults.standard.set(span.rawValue, forKey: "usage.claudeSpan")
+                UserDefaults.standard.set(only, forKey: ClaudeGraph.onlyKey)
                 let graph = ClaudeGraph(totals: usage, accounts: [.default, personal], now: at(26, 16, 20), startingPage: page, swipes: false)
                     .padding(.horizontal, 24)
                     .padding(.vertical, 10)
@@ -401,12 +409,13 @@ enum ClaudeLimitTest {
                 let renderer = ImageRenderer(content: graph.transaction { $0.animation = nil; $0.disablesAnimations = true })
                 renderer.scale = 2
                 guard let image = renderer.cgImage else { check(false, "graph \(name): no picture"); continue }
-                let url = URL(fileURLWithPath: folder).appendingPathComponent("graph-\(name)-\(span.rawValue)\(page > 0 ? "-back" : "").png")
+                let url = URL(fileURLWithPath: folder).appendingPathComponent("graph-\(name)-\(span.rawValue)\(page > 0 ? "-back" : "")\(only.isEmpty ? "" : "-personal").png")
                 try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
                 check(FileManager.default.fileExists(atPath: url.path), "graph-\(name)-\(span.rawValue) drawn")
             }
         }
         UserDefaults.standard.removeObject(forKey: "usage.claudeSpan")
+        UserDefaults.standard.removeObject(forKey: ClaudeGraph.onlyKey)
 
         // The system's part of the usage page, close, with a battery and three busy apps.
         let stats = SystemStats()
