@@ -1554,10 +1554,11 @@ struct CommitRow: View {
     }
 }
 
-/// GitHub's part of the usage page, in its green: its name and how far back (the past week,
-/// month or year, remembered), your commits, then its grid.
+/// GitHub's part of the usage page, in its green: its name (clicked, your profile on GitHub) and
+/// how far back (the past week, month or year, remembered), your commits, then its grid.
 struct GitHubSection: View {
     @ObservedObject private var features = Features.shared
+    @ObservedObject private var github = GitHubContributions.shared
     /// Room over it (none on its own page).
     var leading: CGFloat = 8
     @AppStorage("usage.githubSpan") private var spanName = GitHubSpan.year.rawValue
@@ -1575,9 +1576,18 @@ struct GitHubSection: View {
         if features.isOn(.githubGrid) || features.isOn(.commitTimeline) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
-                    Text("GitHub")
-                        .notchFont(size: 11, weight: .semibold)
-                        .foregroundStyle(GitHubGreen.bright(theme))
+                    Button {
+                        // Yours, once it's been read who you are; till then GitHub's own front page.
+                        let login = github.grid?.login.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+                        if let url = URL(string: "https://github.com/" + login) { NSWorkspace.shared.open(url) }
+                    } label: {
+                        Text("GitHub")
+                            .notchFont(size: 11, weight: .semibold)
+                            .foregroundStyle(GitHubGreen.bright(theme))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("your profile on GitHub")
                     Spacer(minLength: 4)
                     UsageSwitch(options: GitHubSpan.allCases.map(\.rawValue), picked: GitHubSpan.allCases.firstIndex(of: span) ?? 2) {
                         spanName = GitHubSpan.allCases[$0].rawValue

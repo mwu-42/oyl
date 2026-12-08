@@ -91,6 +91,7 @@ Four tabs, grouped in an outline of their own along the tab row.
 - **The year's grid of tokens:** a day to a square, brighter the more, in the accounts' colors mixed as each day's were shared. Oyl keeps the days itself, so it starts with the month Claude Code keeps and fills out over the year.
 
 **GitHub's page**
+- **Its name**, GitHub at the top, clicked: your profile on GitHub.
 - **The grid:** your contributions over the past year, as on your profile (private ones too), read with GitHub's own `gh` tool as it's signed in, so Oyl keeps no sign-in of its own. Point at a day for its count; click it to see that day on GitHub.
 - **Commits:** a timeline of your commits from the repositories Claude Code has worked in (yours only, on local branches, unpushed ones too; git is only read).
 - A switch over them picks the past week, month or year. In Midnight the grid is a star chart, each day a star, a busy week joined into a constellation.
