@@ -104,6 +104,13 @@ struct AwakePage: View {
                     }
                 }
                 .frame(height: 18)
+                GridRow {
+                    option("keyboard light off when shut", isOn: awake.keyboardOffWhenShut,
+                           help: "while the lid's down, the keyboard's light is off (its auto-brightness too, which the dark would turn up); back as it was once it opens") {
+                        awake.keyboardOffWhenShut.toggle()
+                    }
+                }
+                .frame(height: 18)
             }
         }
         .padding(.horizontal, 24)

@@ -56,6 +56,15 @@ final class AwakeManager: ObservableObject {
     @Published var muteWhenShut: Bool {
         didSet { defaults.set(muteWhenShut, forKey: "awake.muteWhenShut"); checkSpeakers() }
     }
+    /// The keyboard's light off while the lid's shut, its auto-brightness too (the dark under the
+    /// lid would turn it up), and back as it was once it opens.
+    @Published var keyboardOffWhenShut: Bool {
+        didSet {
+            defaults.set(keyboardOffWhenShut, forKey: "awake.keyboardOffWhenShut")
+            guard isShut, isActive else { return }
+            if keyboardOffWhenShut { darkenKeyboard() } else { restoreKeyboard() }
+        }
+    }
     /// Low Power Mode while the lid's shut, the battery's under `lowPowerFloor` or the Mac's
     /// running hot. Needs `LowPower`'s helper, set up (with your password) as it's turned on.
     @Published private(set) var lowPowerWhenShut: Bool
@@ -92,6 +101,7 @@ final class AwakeManager: ObservableObject {
         displayMaySleep = defaults.bool(forKey: "awake.displayMaySleep")
         stopOnLowBattery = defaults.object(forKey: "awake.stopOnLowBattery") as? Bool ?? true
         muteWhenShut = defaults.object(forKey: "awake.muteWhenShut") as? Bool ?? true
+        keyboardOffWhenShut = defaults.object(forKey: "awake.keyboardOffWhenShut") as? Bool ?? true
         lowPowerWhenShut = defaults.bool(forKey: "awake.lowPowerWhenShut") && LowPower.isInstalled
 
         // A crash or force quit can leave lid sleep off, or Low Power Mode on. Put them back,
@@ -172,6 +182,8 @@ final class AwakeManager: ObservableObject {
                     guard let self else { return }
                     self.apply()
                     self.sampleBrightness()
+                    // Kept off, in case anything's turned it up under the lid.
+                    if self.isShut, self.keyboardOffWhenShut { self.darkenKeyboard() }
                     self.checkBattery()
                 }
             }
@@ -392,11 +404,34 @@ final class AwakeManager: ObservableObject {
             defaults.set(level, forKey: "awake.dimmedFrom")
             BuiltInScreen.brightness = 0
         }
-        if defaults.object(forKey: "awake.keyboardFrom") == nil, let level = sample.keyboard ?? KeyboardLight.brightness, level > 0 {
-            defaults.set(level, forKey: "awake.keyboardFrom")
-            KeyboardLight.brightness = 0
-        }
+        if keyboardOffWhenShut { darkenKeyboard() }
         BuiltInScreen.sleep()
+    }
+
+    /// The keyboard's light off, and its auto-brightness, how it was kept to put back. Kept even
+    /// at 0: with auto-brightness on it reads 0 in a lit room, and then the dark under the lid
+    /// turns it up (which it did, when only a light that was on was turned off).
+    private func darkenKeyboard() {
+        if defaults.object(forKey: "awake.keyboardFrom") == nil {
+            defaults.set(sample.keyboard ?? KeyboardLight.brightness ?? 0, forKey: "awake.keyboardFrom")
+            defaults.set(KeyboardLight.isAuto ?? false, forKey: "awake.keyboardAuto")
+        }
+        if KeyboardLight.isAuto == true { KeyboardLight.isAuto = false }
+        if (KeyboardLight.brightness ?? 0) > 0 { KeyboardLight.brightness = 0 }
+    }
+
+    /// The keyboard's light as it was before the lid shut: on auto again if it was (which then
+    /// sets it), or at its level.
+    private func restoreKeyboard() {
+        guard let level = defaults.object(forKey: "awake.keyboardFrom") as? Double else { return }
+        if defaults.bool(forKey: "awake.keyboardAuto") {
+            KeyboardLight.isAuto = true
+        } else {
+            KeyboardLight.brightness = Float(level)
+        }
+        sample.keyboard = Float(level)
+        defaults.removeObject(forKey: "awake.keyboardFrom")
+        defaults.removeObject(forKey: "awake.keyboardAuto")
     }
 
     /// Everything the lid's shutting changed, put back: the screen's and keyboard's brightness,
@@ -407,11 +442,7 @@ final class AwakeManager: ObservableObject {
             sample.display = Float(level)
             defaults.removeObject(forKey: "awake.dimmedFrom")
         }
-        if let level = defaults.object(forKey: "awake.keyboardFrom") as? Double {
-            KeyboardLight.brightness = Float(level)
-            sample.keyboard = Float(level)
-            defaults.removeObject(forKey: "awake.keyboardFrom")
-        }
+        restoreKeyboard()
         if defaults.bool(forKey: "awake.mutedSpeakers") {
             if Speakers.isMuted == true { Speakers.setMuted(false) }
             defaults.set(false, forKey: "awake.mutedSpeakers")
@@ -927,6 +958,8 @@ enum KeyboardLight {
         @objc(setBrightness:forKeyboard:) func setBrightness(_ value: Float, forKeyboard id: UInt64) -> Bool
         @objc(isBacklightSuppressedOnKeyboard:) func isBacklightSuppressed(onKeyboard id: UInt64) -> Bool
         @objc(isBacklightDimmedOnKeyboard:) func isBacklightDimmed(onKeyboard id: UInt64) -> Bool
+        @objc(isAutoBrightnessEnabledForKeyboard:) func isAutoBrightnessEnabled(forKeyboard id: UInt64) -> Bool
+        @objc(enableAutoBrightness:forKeyboard:) func enableAutoBrightness(_ on: Bool, forKeyboard id: UInt64) -> Bool
     }
 
     /// Each method's type encoding (offsets left out), as it was on macOS 26.
@@ -937,8 +970,10 @@ enum KeyboardLight {
         "setBrightness:forKeyboard:": "B@:fQ",
         "isBacklightSuppressedOnKeyboard:": "B@:Q",
         "isBacklightDimmedOnKeyboard:": "B@:Q",
+        "isAutoBrightnessEnabledForKeyboard:": "B@:Q",
+        "enableAutoBrightness:forKeyboard:": "B@:BQ",
     ]
-    /// Those it can't do without (the other two, if gone, just read as no).
+    /// Those it can't do without (the others, if gone, just read as no, or aren't done).
     static let required = ["copyKeyboardBacklightIDs", "isKeyboardBuiltIn:", "brightnessForKeyboard:", "setBrightness:forKeyboard:"]
 
     /// Whether a class whose methods' encodings are `encoding(name)` (nil: no such method) is fit to use.
@@ -972,6 +1007,20 @@ enum KeyboardLight {
         set {
             guard let newValue, let client else { return }
             for id in keyboards { _ = client.setBrightness(min(max(newValue, 0), 1), forKeyboard: id) }
+        }
+    }
+
+    /// Whether it follows the light around it ("adjust keyboard brightness in low light"); nil if
+    /// that can't be read. Set, every built-in keyboard's.
+    static var isAuto: Bool? {
+        get {
+            guard let client, let first = keyboards.first,
+                  client.responds(to: NSSelectorFromString("isAutoBrightnessEnabledForKeyboard:")) else { return nil }
+            return client.isAutoBrightnessEnabled(forKeyboard: first)
+        }
+        set {
+            guard let newValue, let client, client.responds(to: NSSelectorFromString("enableAutoBrightness:forKeyboard:")) else { return }
+            for id in keyboards { _ = client.enableAutoBrightness(newValue, forKeyboard: id) }
         }
     }
 

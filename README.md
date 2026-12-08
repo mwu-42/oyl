@@ -63,7 +63,8 @@ An Amphetamine-style keep-awake (much of it after Insomnia's way of doing it).
 - **How long:** 1 hour, until you stop it, a typed length ("2h"; "+30m" for more), or while an app is open.
 - **Screen off**, at the top of the page, puts the screen to sleep now, keep-awake or not.
 - **With the lid closed** (and no other screen on), once it's stayed down two seconds:
-  - the screen and keyboard light go off, and come back as you last set them;
+  - the screen goes off, and comes back as you last set it;
+  - **Keyboard light off when shut** (on to begin with) keeps the keyboard's light off, its auto-brightness too, which the dark under the lid would otherwise turn up; both come back as they were when the lid opens;
   - **Mute speakers when shut** quiets the Mac's own speakers (not headphones);
   - **Low Power Mode when shut**, on battery, turns it on while the lid's down, below 40%, or while the Mac's running hot (asks for your password once);
   - Oyl stops drawing and listening to the music till the lid opens;
