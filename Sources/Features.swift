@@ -87,6 +87,9 @@ enum Feature: String, CaseIterable, Sendable {
     case agentSounds
     /// A screenshot's thumbnail held for 10 s, as Oyl's own (see `ScreenshotHold`).
     case holdScreenshots
+    /// New screenshots saved into Pictures › Screenshots, not the Desktop (see `ScreenshotFolder`):
+    /// it changes macOS's own setting, so it's off to begin with.
+    case screenshotsInPictures
     /// Claude's 5-hour window started early, with a prompt each morning (see `MorningStart`).
     case morningClaude
     /// And another as each window ends, if none's going, till 2 AM.
@@ -109,7 +112,7 @@ enum Feature: String, CaseIterable, Sendable {
     var isOn: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? !Self.offToBegin.contains(self) }
 
     /// Off till they're turned on: what sends things in your name.
-    static let offToBegin: Set<Feature> = [.morningClaude, .agentSounds, .holdScreenshots, .claudeLimitBar, .claudeChain, .remoteUsage, .morningClaudePersonal, .claudeChainPersonal, .upNext]
+    static let offToBegin: Set<Feature> = [.morningClaude, .agentSounds, .holdScreenshots, .screenshotsInPictures, .claudeLimitBar, .claudeChain, .remoteUsage, .morningClaudePersonal, .claudeChainPersonal, .upNext]
 
     /// What a gesture does, if it can be turned off.
     init?(_ gesture: HandGesture) {

@@ -6,6 +6,26 @@ import SwiftUI
 @MainActor
 enum HeldShotTest {
     static func run(render folder: String) {
+        // Screenshots into a folder of their own and back, in scratch settings (never macOS's own).
+        let domain = "local.scratch.oyl-shot-location" as CFString, store = UserDefaults(suiteName: "local.scratch.oyl-shot-location-kept")!
+        store.removeObject(forKey: ScreenshotFolder.keptKey)
+        let place = FileManager.default.temporaryDirectory.appendingPathComponent("oyl-shots-\(UUID().uuidString)", isDirectory: true)
+        func location() -> String? { CFPreferencesAppSynchronize(domain); return CFPreferencesCopyAppValue("location" as CFString, domain) as? String }
+        CFPreferencesSetAppValue("location" as CFString, "~/Elsewhere" as CFString, domain)
+        Harness.check(ScreenshotFolder.use(true, folder: place, in: domain, keeping: store) && location() == place.path
+                      && FileManager.default.fileExists(atPath: place.path), "on: the folder made, screenshots saved there")
+        Harness.check(!ScreenshotFolder.use(true, folder: place, in: domain, keeping: store), "on again (the next launch): nothing more")
+        Harness.check(ScreenshotFolder.use(false, folder: place, in: domain, keeping: store) && location() == "~/Elsewhere", "off: where they went before")
+        _ = ScreenshotFolder.use(true, folder: place, in: domain, keeping: store)
+        CFPreferencesSetAppValue("location" as CFString, "/tmp/mine" as CFString, domain)
+        Harness.check(!ScreenshotFolder.use(false, folder: place, in: domain, keeping: store) && location() == "/tmp/mine",
+                      "moved yourself meanwhile, then off: left where you put it")
+        CFPreferencesSetAppValue("location" as CFString, nil, domain)
+        Harness.check(ScreenshotFolder.use(true, folder: place, in: domain, keeping: store) && ScreenshotFolder.use(false, folder: place, in: domain, keeping: store)
+                      && location() == nil, "never set (the Desktop), on and off: unset again")
+        try? FileManager.default.removeItem(at: place)
+        store.removePersistentDomain(forName: "local.scratch.oyl-shot-location-kept")
+
         // Where the marks take a click: under each asking app's icon, the bar in the panel's middle.
         let layout = DockLayout(tiles: 5, firstOther: 5, tile: 44, screenWidth: 1512)
         let rects = AttentionMarks.rects(asking: ["b", "zz"], ids: ["a", "b", "c", "d", "e"], layout: layout, midX: 756, bottom: 0)

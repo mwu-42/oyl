@@ -26,6 +26,7 @@ final class ScreenshotHold {
     private var since = Date()
     private var looking: DispatchWorkItem?
     private var following: AnyCancellable?
+    private var refoldering: AnyCancellable?
     private var panel: NSPanel?
     private let model = HeldShotModel()
     private var ticking: Timer?
@@ -36,6 +37,10 @@ final class ScreenshotHold {
 
     func start() {
         following = Features.shared.follow(.holdScreenshots) { [weak self] on in self?.follow(on) }
+        // Where screenshots go moved (see `ScreenshotFolder`): watched there.
+        refoldering = Features.shared.changed.filter { $0.0 == .screenshotsInPictures }.sink { [weak self] _ in
+            MainActor.assumeIsolated { if Feature.holdScreenshots.isOn { self?.watch() } }
+        }
     }
 
     private func follow(_ on: Bool) {
@@ -426,5 +431,62 @@ private struct HeldShotHandle: NSViewRepresentable {
             if pressed != nil, event.clickCount <= 1 { MainActor.assumeIsolated { model?.open() } }
             pressed = nil
         }
+    }
+}
+
+/// Screenshots saved into Pictures › Screenshots, one flat folder, not loose on the Desktop
+/// (`Feature.screenshotsInPictures`): the folder made, macOS's screenshot settings pointed at it
+/// (where they went before kept, and put back once it's off), and its menu bar's server restarted
+/// so the Screenshot app takes it at once. Turned on the once: moved elsewhere yourself after
+/// (in the Screenshot app's Options), it's left where you put it. The shelf, held screenshots and
+/// their labels all go by wherever that is (see `Shelf.screenshotFolder`).
+enum ScreenshotFolder {
+    nonisolated static let keptKey = "screenshotFolder.kept"
+    nonisolated private static let locationKey = "location" as CFString
+    nonisolated private static let unset = "unset"
+    nonisolated static var pictures: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures/Screenshots", isDirectory: true)
+    }
+
+    private static var following: AnyCancellable?
+
+    /// Before anything reads where screenshots go, so they all read it as it'll be.
+    @MainActor static func start() {
+        following = Features.shared.follow(.screenshotsInPictures) { on in
+            if use(on) { restartScreenshotUI() }
+        }
+    }
+
+    /// macOS's screenshots saved into `folder` (made if it isn't there), or where they went
+    /// before. Whether that changed anything. (In `domain`, with `store` keeping where they
+    /// went: scratch ones in tests.)
+    @discardableResult
+    nonisolated static func use(_ on: Bool, folder: URL = pictures, in domain: CFString = ScreenshotHold.domain,
+                                keeping store: UserDefaults = .standard) -> Bool {
+        CFPreferencesAppSynchronize(domain)
+        let current = CFPreferencesCopyAppValue(locationKey, domain) as? String
+        let there = current.map { ($0 as NSString).expandingTildeInPath } == folder.path
+        if on {
+            guard store.object(forKey: keptKey) == nil, !there,
+                  (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return false }
+            store.set(current ?? unset, forKey: keptKey)
+            CFPreferencesSetAppValue(locationKey, folder.path as CFString, domain)
+        } else {
+            guard let kept = store.string(forKey: keptKey) else { return false }
+            store.removeObject(forKey: keptKey)
+            // Put somewhere else yourself meanwhile: left there.
+            guard there else { return false }
+            CFPreferencesSetAppValue(locationKey, kept == unset ? nil : kept as CFString, domain)
+        }
+        CFPreferencesAppSynchronize(domain)
+        return true
+    }
+
+    /// The menu bar's server (which the Screenshot app reads its settings through) started again.
+    private static func restartScreenshotUI() {
+        let restart = Process()
+        restart.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
+        restart.arguments = ["SystemUIServer"]
+        try? restart.run()
     }
 }

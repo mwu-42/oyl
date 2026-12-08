@@ -44,6 +44,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Created only once we know this is the sole copy: it resets lid sleep left over from a crash.
         let awake = AwakeManager()
         self.awake = awake
+        // Before the shelf and held screenshots read where screenshots go.
+        ScreenshotFolder.start()
         // Before the notch, so its window's sized for every account's row from the start.
         ClaudeLimit.shared.start()
         RemoteUsage.shared.start()

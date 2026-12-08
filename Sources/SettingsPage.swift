@@ -336,6 +336,7 @@ struct SettingsPage: View {
             ]
             let screenshots = [
                 feature(.labelScreenshots, "label screenshots", "named for what's in them, read on the Mac"),
+                feature(.screenshotsInPictures, "screenshots in Pictures › Screenshots", "new ones saved there, in one folder, not loose on the Desktop (macOS's own setting: where they went before is put back once this is off)"),
                 feature(.holdScreenshots, "screenshots held 10 s", "a screenshot's thumbnail kept up in the corner for 10 seconds, as Oyl's own (macOS's turned off meanwhile, so the file's saved at once): drag it where it's wanted, click it to open it, point at it to keep it"),
             ]
             return [SettingGroup(title: "the Dock", items: dock), SettingGroup(title: "the shelf", items: shelf),

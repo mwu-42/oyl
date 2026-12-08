@@ -83,7 +83,7 @@ final class DockController {
         // The shelf turned off goes from the bar (and stops watching), its card with it; what's on
         // it turned on or off, it watches to suit.
         Features.shared.changed
-            .filter { [.shelf, .screenshotsShelf, .savedShelf, .claudeShelf, .messagesToDownloads].contains($0.0) }
+            .filter { [.shelf, .screenshotsShelf, .savedShelf, .claudeShelf, .messagesToDownloads, .screenshotsInPictures].contains($0.0) }
             .sink { [weak self] change in
                 MainActor.assumeIsolated {
                     guard let self else { return }
