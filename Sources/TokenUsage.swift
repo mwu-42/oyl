@@ -45,13 +45,14 @@ final class TokenUsage: ObservableObject {
     /// from this one, so a change to or from daylight saving doesn't shift them) and its day.
     /// (`today` and `thisHour`, now's, worked out once by whoever adds many.)
     nonisolated static func add(tokens: Int, output: Int, cost: Double, at time: Date, to series: inout Series, now: Date,
-                                calendar: Calendar = .current, today: Date? = nil, thisHour: Date? = nil) {
+                                calendar: Calendar = .current, today: Date? = nil, thisHour: Date? = nil, withoutYou: Bool = false) {
         let today = today ?? calendar.startOfDay(for: now)
         if let back = calendar.dateComponents([.day], from: calendar.startOfDay(for: time), to: today).day, (0..<days).contains(back) {
             let day = days - 1 - back
             series.daily[day] += tokens
             series.dailyOutput[day] += output
             series.dailySpend[day] += cost
+            if withoutYou { series.dailyWithoutYou[day] += tokens }
         }
         let thisHour = thisHour ?? calendar.dateInterval(of: .hour, for: now)?.start ?? now
         let start = calendar.dateInterval(of: .hour, for: time)?.start ?? time
@@ -61,6 +62,7 @@ final class TokenUsage: ObservableObject {
             series.hours[hour] += tokens
             series.hoursOutput[hour] += output
             series.hoursSpend[hour] += cost
+            if withoutYou { series.hoursWithoutYou[hour] += tokens }
         }
     }
 
@@ -72,7 +74,7 @@ final class TokenUsage: ObservableObject {
 
     /// One account's: each of the last 720 hours and each of the last 30 days (oldest first, this
     /// hour or today last); its tokens (input, output and cache writes), its output alone, and what
-    /// they'd cost.
+    /// they'd cost; and of its tokens, those Claude used without you (see `TranscriptReader.isWithoutYou`).
     struct Series: Equatable {
         var hours = [Int](repeating: 0, count: TokenUsage.hours)
         var hoursOutput = [Int](repeating: 0, count: TokenUsage.hours)
@@ -80,6 +82,8 @@ final class TokenUsage: ObservableObject {
         var daily = [Int](repeating: 0, count: TokenUsage.days)
         var dailyOutput = [Int](repeating: 0, count: TokenUsage.days)
         var dailySpend = [Double](repeating: 0, count: TokenUsage.days)
+        var hoursWithoutYou = [Int](repeating: 0, count: TokenUsage.hours)
+        var dailyWithoutYou = [Int](repeating: 0, count: TokenUsage.days)
     }
 
     static let shared = TokenUsage()
@@ -217,6 +221,8 @@ final class TranscriptReader: @unchecked Sendable {
         let cost: Double?
         /// Where it was working, in full (if the transcript says).
         var folder: String? = nil
+        /// Used without you (see `isWithoutYou`).
+        var withoutYou = false
     }
 
     /// How far into a file has been read, and which file that was, to notice it being replaced.
@@ -256,9 +262,28 @@ final class TranscriptReader: @unchecked Sendable {
         var requestId: String?
         var timestamp: String?
         var cwd: String?
+        var sessionId: String?
+        /// "sdk-cli" for `claude -p` and the like, run with no one at it; "cli", "claude-vscode"…
+        var entrypoint: String?
     }
 
     private static let marker = Array("\"usage\"".utf8)
+    /// What a prompt you typed is marked with (one quoted inside a line's text has its quotes escaped).
+    private static let human = Array("\"origin\":{\"kind\":\"human\"}".utf8)
+    /// Still at it this long after your last prompt in its session, it's on its own.
+    static let withoutYouAfter: TimeInterval = 30 * 60
+    /// When you last prompted each session (by its id), as read so far.
+    private var lastPrompt: [String: Date] = [:]
+
+    /// A reply Claude made without you: in a run with no one at it (`claude -p`, the Agent SDK;
+    /// Oyl's morning prompts and anything scheduled overnight), or more than `withoutYouAfter`
+    /// after your last prompt in its session (an agent left working while you're away, or asleep).
+    /// A session whose prompts were written before they were marked as yours goes as yours.
+    static func isWithoutYou(entrypoint: String?, at time: Date, lastPrompt: Date?) -> Bool {
+        if entrypoint?.hasPrefix("sdk") == true { return true }
+        guard let lastPrompt else { return false }
+        return time.timeIntervalSince(lastPrompt) > withoutYouAfter
+    }
     private static let fiveHours: TimeInterval = 5 * 3600
 
     /// Each account's folder of transcripts, Claude Code's own first.
@@ -306,6 +331,7 @@ final class TranscriptReader: @unchecked Sendable {
         positions = followed
         entries.removeAll { $0.time < cutoff }
         counted = counted.filter { $0.value >= cutoff }
+        lastPrompt = lastPrompt.filter { $0.value >= cutoff }
 
         var totals = TokenUsage.Totals()
         totals.hour = calendar.component(.hour, from: now)
@@ -319,7 +345,7 @@ final class TranscriptReader: @unchecked Sendable {
             }
             var series = totals.accounts[entry.account] ?? TokenUsage.Series()
             TokenUsage.add(tokens: entry.tokens, output: entry.output, cost: entry.cost ?? 0, at: entry.time, to: &series,
-                           now: now, calendar: calendar, today: startOfToday, thisHour: thisHour)
+                           now: now, calendar: calendar, today: startOfToday, thisHour: thisHour, withoutYou: entry.withoutYou)
             totals.accounts[entry.account] = series
             guard entry.time >= today else { continue }
             let hour = calendar.component(.hour, from: entry.time)
@@ -417,15 +443,25 @@ final class TranscriptReader: @unchecked Sendable {
         var start = 0
         while start < buffer.count, let newline = memchr(base + start, 0x0A, buffer.count - start) {
             let end = base.distance(to: UnsafeRawPointer(newline))
-            // Most lines are prompts, tool output and the like; only replies carry usage.
-            if memmem(base + start, end - start, Self.marker, Self.marker.count) != nil {
+            // Most lines are prompts, tool output and the like; only replies carry usage, and only
+            // what you typed is marked as yours.
+            // (A prompt of yours that says "usage" is still yours.)
+            let yours = memmem(base + start, end - start, Self.human, Self.human.count) != nil
+            if yours || memmem(base + start, end - start, Self.marker, Self.marker.count) != nil {
                 let line = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: base + start), count: end - start,
                                 deallocator: .none)
-                count(line, project: project, account: account, cutoff: cutoff)
+                if yours { prompted(line) } else { count(line, project: project, account: account, cutoff: cutoff) }
             }
             start = end + 1
         }
         return start
+    }
+
+    /// One of your prompts: when its session last heard from you.
+    private func prompted(_ data: Data) {
+        guard let line = try? decoder.decode(Line.self, from: data), line.type == "user", let session = line.sessionId,
+              let stamp = line.timestamp, let time = dates.date(from: stamp) ?? wholeSecondDates.date(from: stamp) else { return }
+        if time > lastPrompt[session] ?? .distantPast { lastPrompt[session] = time }
     }
 
     private func count(_ data: Data, project: String, account: String, cutoff: Date) {
@@ -460,7 +496,9 @@ final class TranscriptReader: @unchecked Sendable {
         let folder = line.cwd.map { ($0 as NSString).lastPathComponent } ?? ""
         entries.append(Entry(time: time, tokens: tokens, output: output, cacheReads: cacheReads,
                              project: folder.isEmpty || folder == "/" ? project : folder, account: account, cost: cost,
-                             folder: line.cwd.flatMap { $0.hasPrefix("/") && $0 != "/" ? $0 : nil }))
+                             folder: line.cwd.flatMap { $0.hasPrefix("/") && $0 != "/" ? $0 : nil },
+                             withoutYou: Self.isWithoutYou(entrypoint: line.entrypoint, at: time,
+                                                           lastPrompt: line.sessionId.flatMap { lastPrompt[$0] })))
     }
 }
 

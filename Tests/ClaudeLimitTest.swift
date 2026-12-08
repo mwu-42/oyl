@@ -7,6 +7,31 @@ import SwiftUI
 enum ClaudeLimitTest {
     static func run(render folder: String?) {
         let check = Harness.check
+        // What Claude used without you: a run no one's at, or long after your last prompt.
+        let prompt = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        check(TranscriptReader.isWithoutYou(entrypoint: "sdk-cli", at: prompt, lastPrompt: prompt), "claude -p: without you")
+        check(!TranscriptReader.isWithoutYou(entrypoint: "claude-vscode", at: prompt.addingTimeInterval(600), lastPrompt: prompt), "ten minutes after you: yours")
+        check(TranscriptReader.isWithoutYou(entrypoint: "cli", at: prompt.addingTimeInterval(3600), lastPrompt: prompt), "an hour after: without you")
+        check(!TranscriptReader.isWithoutYou(entrypoint: "cli", at: prompt.addingTimeInterval(36_000), lastPrompt: nil), "no prompt known (from before they were marked): yours")
+        // And read so from a made-up transcript (in a scratch folder): a prompt, a reply 5 minutes on, one 50, and a headless one.
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("oyl-away-\(UUID().uuidString)", isDirectory: true)
+        let project = scratch.appendingPathComponent("-tmp-away", isDirectory: true)
+        try? FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let iso = ISO8601DateFormatter()
+        let readAt = Date(), asked = readAt.addingTimeInterval(-3 * 3600)
+        func reply(_ id: String, at time: Date, entry: String, tokens: Int) -> String {
+            #"{"type":"assistant","sessionId":"s1","entrypoint":"\#(entry)","timestamp":"\#(iso.string(from: time))","message":{"id":"\#(id)","model":"claude-opus-5-5","usage":{"input_tokens":\#(tokens),"output_tokens":0}}}"#
+        }
+        let lines = [#"{"type":"user","sessionId":"s1","entrypoint":"cli","origin":{"kind":"human"},"timestamp":"\#(iso.string(from: asked))","message":{"role":"user","content":"look at the usage"}}"#,
+                     reply("a", at: asked.addingTimeInterval(300), entry: "cli", tokens: 100),
+                     reply("b", at: asked.addingTimeInterval(3000), entry: "cli", tokens: 40),
+                     reply("c", at: asked.addingTimeInterval(60), entry: "sdk-cli", tokens: 7)]
+        try? (lines.joined(separator: "\n") + "\n").write(to: project.appendingPathComponent("s1.jsonl"), atomically: true, encoding: .utf8)
+        let readBack = TranscriptReader(roots: { [(account: "", folder: scratch)] }).refresh(now: readAt)
+        let away = readBack.accounts[""]?.hoursWithoutYou.reduce(0, +), all = readBack.accounts[""]?.hours.reduce(0, +)
+        check(all == 147 && away == 47, "read: 147 tokens, 47 of them without you (\(String(describing: all)), \(String(describing: away)))")
+        try? FileManager.default.removeItem(at: scratch)
+
         // One account's alone, on the year's grid: another computer's under an account no one here has goes with the first's.
         let pair = [ClaudeAccount.default, ClaudeAccount(name: "personal", folder: URL(fileURLWithPath: "/tmp/none"))]
         let days = ["2026-12-01": ["school": 5, "personal": 7], "2026-12-02": ["personal": 3], "2026-12-03": ["pc": 2]]
@@ -388,6 +413,9 @@ enum ClaudeLimitTest {
         }
         schoolSeries.hoursOutput = schoolSeries.hours.map { $0 / 30 }
         personalSeries.hoursOutput = personalSeries.hours.map { $0 / 30 }
+        // Some of school's without you: most of three hours, and a share of yesterday.
+        for back in [1, 2, 3] { schoolSeries.hoursWithoutYou[TokenUsage.hours - 1 - back] = schoolSeries.hours[TokenUsage.hours - 1 - back] * 3 / 4 }
+        schoolSeries.dailyWithoutYou[TokenUsage.days - 2] = schoolSeries.daily[TokenUsage.days - 2] / 3
         usage.accounts = ["": schoolSeries, personal.id: personalSeries]
         // And the PC's, on personal's.
         var pcShare = TokenUsage.Series()
