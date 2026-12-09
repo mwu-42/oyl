@@ -560,7 +560,7 @@ struct SideSpectrum: View {
     @StateObject private var side = SideLevels()
 
     /// How far out from the edge the loudest goes.
-    nonisolated static let depth: CGFloat = 64
+    nonisolated static let depth: CGFloat = 104
 
     var body: some View {
         Canvas { canvas, size in
@@ -585,7 +585,7 @@ struct SideSpectrum: View {
             canvas.stroke(trail, with: .color(midnight ? Midnight.silver.opacity(0.35) : .white.opacity(0.3)),
                           style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: midnight ? [0.1, 2.6] : []))
             canvas.stroke(Self.path(curve, closedAt: nil), with: .color(midnight ? Midnight.white.opacity(0.9) : .white.opacity(0.9)),
-                          style: StrokeStyle(lineWidth: midnight ? 1 : 1.25, lineCap: .round, lineJoin: .round))
+                          style: StrokeStyle(lineWidth: midnight ? 1.2 : 1.6, lineCap: .round, lineJoin: .round))
         }
         .frame(width: size.width, height: size.height)
         .opacity(shown ? 1 : 0)
@@ -610,7 +610,7 @@ struct SideSpectrum: View {
         let count = levels.count
         func point(_ index: Int, up: Bool) -> CGPoint {
             let away = CGFloat(index) / CGFloat(count - 1)
-            let quiet = pow(1 - away, 1.4)
+            let quiet = pow(1 - away, 1.1)
             let y = up ? center - away * center : center + away * (height - center)
             return CGPoint(x: edge - 1.5 - CGFloat(min(max(levels[index], 0), 1)) * depth * scale * quiet, y: y)
         }
