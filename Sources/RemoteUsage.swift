@@ -11,7 +11,7 @@ import os
 /// internet can reach it, and takes it only with the code it made (in the script). Each sending
 /// stands in for the last, so a Mac that slept just catches up; what's been sent is kept, for
 /// after a relaunch. Priced as this Mac's are (see `ClaudePrice`), each computer's goes on its
-/// account's bars, striped (see `ClaudeGraph`). Off to begin with: Other computers, in the Notch
+/// account's bars, boxed in dark green (see `ClaudeGraph`). Off to begin with: Other computers, in the Notch
 /// section.
 @MainActor
 final class RemoteUsage: ObservableObject {
@@ -45,7 +45,7 @@ final class RemoteUsage: ObservableObject {
         var replies: [Reply]
     }
 
-    /// Each computer's, by its name.
+    /// Each computer's, by its name and account's (see `key`).
     @Published private(set) var devices: [String: Device] = [:]
 
     /// A computer's stats as it last sent them (every 30 s, every 5 while the Computer page is up):
@@ -195,7 +195,7 @@ final class RemoteUsage: ObservableObject {
             return .text(200, Self.answer(watching: isWatched, screenOff: off))
         }
         guard let device = Self.decode(request.body, now: Date()) else { return .text(400, "Couldn't read it") }
-        devices[device.name] = device
+        devices[Self.key(device)] = device
         save()
         Self.log.notice("\(device.name, privacy: .public) sent its usage: \(device.replies.count) replies")
         return .text(200, "ok")
@@ -291,8 +291,12 @@ final class RemoteUsage: ObservableObject {
     private func load() {
         guard let data = try? Data(contentsOf: Self.file),
               let kept = try? JSONDecoder().decode([String: Device].self, from: data) else { return }
-        devices = kept
+        // By computer and account (kept by computer alone before): its newest of each.
+        devices = Dictionary(kept.values.map { (Self.key($0), $0) }, uniquingKeysWith: { $0.heard > $1.heard ? $0 : $1 })
     }
+
+    /// A computer's account's place: one computer can send more than one account's.
+    nonisolated static func key(_ device: Device) -> String { device.name + " " + device.account }
 
     private func save() {
         let devices = self.devices

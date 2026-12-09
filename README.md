@@ -87,6 +87,7 @@ Four tabs, grouped in an outline of their own along the tab row.
   - Spans: the past 24 hours by the hour, or the last week or month by the day.
   - Swipe across it with two fingers, or click ‹ › at its sides, to go back a span at a time, as far as Claude Code keeps chats (30 days). Every page is drawn to the same scale.
   - At its top left, all of what's showing, every account's together ("22.8M total"). Under it, a line per account: tokens, output and cost. Each reply is priced by its model, with cache reads and writes, fast mode and web searches (November 2026 prices). A subscription doesn't charge by the token, so this is what the same use would cost on the API.
+  - **Point at a bar** for its own: when it was and all of it at the top left (with what of it was without you), and each account's line under the graph switches to that bar's tokens, output, cost and PC share. Only that bar stays bright.
   - **Without you, outlined in purple:** the share of each bar Claude used with no one at it is outlined in purple at its top, and the top left adds "· 1.2M without you". Without you means a run no one was at (`claude -p`, anything scheduled, Oyl's morning prompts) or replies more than 30 minutes after your last prompt in that chat (an agent left working overnight). It's read from the transcripts, so the past 30 days show it too; the PC's usage counts as yours.
   - **Only school's or only personal's:** click an account's line to see just its usage (the bars, the total, which then says "personal", and the year's grid); the other's line dims. Click it again for both. It's remembered.
 - **The 5-hour windows and weekly limit:** see [Claude's limits](#claudes-limits).
@@ -345,7 +346,7 @@ The camera tracks at 640×480, reads fewer frames when the Mac is busy or hot, a
 
 - **The PC side:** a small script, `pc/oyl-usage.ps1` (set up once with `-Install`; see `pc/README.txt`), reads Claude Code's chats every five minutes and sends just the numbers of each reply: when, which model, how many tokens. Never a word of what was said, nor a folder's name.
 - **The Mac side:** Oyl listens only on its own tailnet address (port 47681), and only with the code it makes, so nothing on the Wi-Fi or the internet can reach it.
-- **On Claude's graph**, the PC's share is striped on its account's bars and named on the account's line ("PC 1.2M").
+- **On Claude's graph**, the PC's share is in its account's color, boxed in dark green, and named in green on the account's line ("PC 1.2M"). Each account a PC sends is kept apart, so its school chats would go on school's bars. (The script now always sends its chats as personal's.)
 - **The PC page** (last of the stats tabs) shows its processor, memory, battery and NVIDIA card, whether it's online, **Screen off**, and **Open**, which opens it in RustDesk. Nothing Oyl sends wakes the PC or its screen.
 - **Taildrop:** a shelf item can go to the PC (the PC button beside AirDrop), landing in its Downloads.
 

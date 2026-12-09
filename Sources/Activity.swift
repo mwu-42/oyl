@@ -834,7 +834,7 @@ struct LaterStarts: View {
 /// Claude Code's tokens over the past year, a day to a square as GitHub's grid has your
 /// contributions (a week to a column, Sunday at the top, the months over them): brighter the more,
 /// in the accounts' colors mixed as each day's were shared (school's cardinal, personal's blue,
-/// the PC's in personal's). From the days kept (see `TokenUsage.history`): a month at first,
+/// the PC's in its account's). From the days kept (see `TokenUsage.history`): a month at first,
 /// filling out from then on. Point at a day for its tokens and date. In Oyl's look rounded
 /// squares, today ringed; in Midnight Oyl's, dots that swell with the day, today circled.
 struct TokenGrid: View {
@@ -952,7 +952,7 @@ struct TokenGrid: View {
             }
         }
         .frame(height: Layout.githubHeight)
-        .help("Claude Code's tokens each day, both accounts' in their colors (the PC's in personal's): kept from when Oyl first read them, so it fills out over the year")
+        .help("Claude Code's tokens each day, both accounts' in their colors (the PC's in its account's): kept from when Oyl first read them, so it fills out over the year")
     }
 }
 
@@ -999,6 +999,28 @@ enum ClaudeSpan: String, CaseIterable {
         case .today: return slice(spent ? series.hoursSpend : series.hours.map(Double.init), page: page)
         case .week, .month: return slice(spent ? series.dailySpend : series.daily.map(Double.init), page: page)
         }
+    }
+
+    /// One account's in slot `slot` of `page`: tokens, output and what they'd cost.
+    func at(_ slot: Int, _ series: TokenUsage.Series, page: Int = 0) -> (tokens: Int, output: Int, spent: Double) {
+        func one<Value: AdditiveArithmetic>(_ all: [Value]) -> Value {
+            let some = slice(all, page: page)
+            return some.indices.contains(slot) ? some[slot] : .zero
+        }
+        return self == .today ? (one(series.hours), one(series.hoursOutput), one(series.hoursSpend))
+            : (one(series.daily), one(series.dailyOutput), one(series.dailySpend))
+    }
+
+    /// When slot `slot` of `page` is: "Dec 7, 3 PM"; "wed, dec 3".
+    func when(_ slot: Int, now: Date, page: Int, calendar: Calendar = .current) -> String {
+        let first = start(now: now, page: page, calendar: calendar)
+        let formatter = DateFormatter()
+        if self == .today {
+            formatter.setLocalizedDateFormatFromTemplate("MMMdj")
+            return formatter.string(from: first.addingTimeInterval(3600 * Double(slot))).replacingOccurrences(of: "\u{202F}", with: " ")
+        }
+        formatter.setLocalizedDateFormatFromTemplate("EEEMMMd")
+        return formatter.string(from: calendar.date(byAdding: .day, value: slot, to: first) ?? first).lowercased()
     }
 
     /// One account's tokens used without you, slot by slot, on `page`.
@@ -1117,12 +1139,14 @@ struct GraphPaging: Equatable {
 /// big: a bar a slot (an hour, or a day), each account's stacked on the others in its own color
 /// (school in Stanford's cardinal, personal in blue, see `ClaudeWindowRow.color`), the slot it is
 /// now brighter, all of it to one height across its pages (see `ClaudeSpan.peak`). Over it,
-/// switches for tokens or what's spent and for how much shows (24 hours, a week, a month); swipe
+/// switches for tokens or what's spent and for how much shows (24 hours, a week, a month). Point
+/// at a bar for its own: when it was over it, and each account's line under it is that bar's. Swipe
 /// across it with two fingers (or click ‹ ›, there while the pointer's on it) to go back a span
 /// at a time, the span then said at its top right. Under it, the times, then a line for each
 /// account: its tokens, output and what they'd cost, on the page that's up. The share of a bar
 /// Claude used without you (a run with no one at it, or one going on long after your last prompt:
-/// an agent working overnight) is outlined in purple, at its top. Click an account's
+/// an agent working overnight) is outlined in purple, at its top; another computer's share (the
+/// PC's, on whichever account it's on) is boxed in dark green. Click an account's
 /// line to see only its (the year's grid too), and again for every account's.
 struct ClaudeGraph: View {
     let totals: TokenUsage.Totals?
@@ -1132,6 +1156,8 @@ struct ClaudeGraph: View {
     /// the swipes).
     var startingPage = 0
     var swipes = true
+    /// A bar pointed at to begin with (for pictures).
+    var pointedAt: Int? = nil
     @AppStorage("usage.claudeSpan") private var spanName = ClaudeSpan.today.rawValue
     @AppStorage("usage.claudeSpent") private var spent = false
     @AppStorage(Self.onlyKey) private var only = ""
@@ -1139,6 +1165,8 @@ struct ClaudeGraph: View {
     static let onlyKey = "usage.claudeOnly"
     @StateObject private var paging = LocalState(GraphPaging())
     @StateObject private var pointing = LocalState(false)
+    /// The bar pointed at, by its place.
+    @StateObject private var hovered = LocalState<Int?>(nil)
     @Environment(\.notchTheme) private var theme
 
     static let barsHeight: CGFloat = 84
@@ -1165,7 +1193,17 @@ struct ClaudeGraph: View {
             }
             .frame(height: 16)
             Spacer().frame(height: 6)
-            bars(span, page: page, midnight: midnight)
+            GeometryReader { geometry in
+                bars(span, page: page, midnight: midnight)
+                    .contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active(let point):
+                            hovered.value = min(max(Int(point.x / max(geometry.size.width, 1) * CGFloat(span.count)), 0), span.count - 1)
+                        case .ended: hovered.value = nil
+                        }
+                    }
+            }
                 .frame(height: Self.barsHeight)
                 .overlay { turners(span, page: page) }
                 .background { if swipes { ScrollReader { input in paging.value.scrolled(input, pages: span.pages) } } }
@@ -1215,7 +1253,7 @@ struct ClaudeGraph: View {
         return (totals?.remote ?? []).filter { $0.account == account.name || (mark == 0 && !names.contains($0.account)) }
     }
 
-    /// What's stacked in each slot, bottom up: each account's own, then its other computers', striped.
+    /// What's stacked in each slot, bottom up: each account's own, then its other computers' (`striped`: boxed in green).
     private func segments(_ span: ClaudeSpan, page: Int) -> [(values: [Double], mark: Int, striped: Bool)] {
         shown.flatMap { mark, account in
             [(span.values(series(account), spent: spent, page: page), mark, false)]
@@ -1231,20 +1269,21 @@ struct ClaudeGraph: View {
         let count = span.count
         let sums = (0..<count).map { slot in columns.reduce(0) { $0 + ($1.indices.contains(slot) ? $1[slot] : 0) } }
         let peak = span.peak(shown.map { series($0.account) } + shown.flatMap { remote($0.account, mark: $0.mark) }.map(\.series), spent: spent)
-        // The slot it is now: the latest page's last.
+        // The slot it is now: the latest page's last; and the one pointed at.
         let current = page == 0 ? count - 1 : -1
+        let pointed = self.pointed(span)
         // Of each slot's tokens, the share used without you (another computer's go as yours).
         let tokens = shown.flatMap { mark, account in
             [span.values(series(account), spent: false, page: page)] + remote(account, mark: mark).map { span.values($0.series, spent: false, page: page) }
         }
         let away = shown.map { span.withoutYou(series($0.account), page: page) }
-        let awayTotal = away.joined().reduce(0, +)
+        let awayBySlot = (0..<count).map { slot in away.reduce(0) { $0 + ($1.indices.contains(slot) ? $1[slot] : 0) } }
+        let awayTotal = awayBySlot.reduce(0, +)
         let awayShare = (0..<count).map { slot -> Double in
             let all = tokens.reduce(0) { $0 + ($1.indices.contains(slot) ? $1[slot] : 0) }
-            let off = away.reduce(0) { $0 + ($1.indices.contains(slot) ? $1[slot] : 0) }
-            return all > 0 ? min(Double(off) / all, 1) : 0
+            return all > 0 ? min(Double(awayBySlot[slot]) / all, 1) : 0
         }
-        let purple = Self.withoutYouColor(theme)
+        let purple = Self.withoutYouColor(theme), green = Self.otherComputerColor(theme)
         ZStack(alignment: .topLeading) {
             Canvas { canvas, size in
                 let slot = size.width / CGFloat(count)
@@ -1259,30 +1298,23 @@ struct ClaudeGraph: View {
                     for (account, column) in columns.enumerated() where column.indices.contains(index) && column[index] > 0 {
                         let height = max(size.height * CGFloat(column[index] / peak), 1.5)
                         let bar = CGRect(x: x, y: bottom - height, width: width, height: height)
-                        let shade = colors[account].opacity(index == current ? 1 : midnight ? 0.7 : 0.8)
+                        // Pointing at one, it alone's bright.
+                        let bright = pointed.map { index == $0 } ?? (index == current)
+                        let shade = colors[account].opacity(bright ? 1 : pointed != nil ? 0.45 : midnight ? 0.7 : 0.8)
                         let shape = Path(roundedRect: bar, cornerRadius: min(1.5, width / 2))
+                        canvas.fill(shape, with: .color(shade))
                         if stripes[account] {
-                            // Another computer's: paler, with stripes across.
-                            canvas.fill(shape, with: .color(shade.opacity(0.4)))
-                            var lines = Path()
-                            var x = bar.minX - bar.height
-                            while x < bar.maxX {
-                                lines.move(to: CGPoint(x: x, y: bar.maxY))
-                                lines.addLine(to: CGPoint(x: x + bar.height, y: bar.minY))
-                                x += 3.5
-                            }
-                            var striped = canvas
-                            striped.clip(to: shape)
-                            striped.stroke(lines, with: .color(shade), lineWidth: 1.2)
-                        } else {
-                            canvas.fill(shape, with: .color(shade))
+                            // Another computer's, in its account's color: boxed in dark green.
+                            let box = bar.insetBy(dx: 0.6, dy: 0.6)
+                            canvas.stroke(Path(roundedRect: box, cornerRadius: min(1.5, width / 2)), with: .color(green), lineWidth: 1.2)
                         }
                         bottom -= height
                     }
                     // Its share used without you, outlined over the top of it.
                     let outline = (size.height - bottom) * CGFloat(awayShare[index])
                     if outline >= 2 {
-                        let box = CGRect(x: x, y: bottom, width: width, height: outline).insetBy(dx: 0.6, dy: 0.6)
+                        // (Inside a green box at the top, not over it.)
+                        let box = CGRect(x: x, y: bottom, width: width, height: outline).insetBy(dx: 1.8, dy: 1.8)
                         canvas.stroke(Path(roundedRect: box, cornerRadius: min(1.5, width / 2)), with: .color(purple), lineWidth: 1.2)
                     }
                 }
@@ -1298,6 +1330,23 @@ struct ClaudeGraph: View {
                 // not the tallest bar, which it was, and which read as a total that was wrong.
                 let total = sums.reduce(0, +)
                 let alone = shown.count == 1 && accounts.count > 1 ? shown[0].account.name : nil
+                let slot = pointed.map { (when: span.when($0, now: now, page: page), all: sums[$0], away: awayBySlot[$0]) }
+                if let slot {
+                    // The bar pointed at: when, all of it, and what of it was without you.
+                    HStack(spacing: 0) {
+                        Text(slot.when + " · " + (spent ? ClaudeUsageRows.dollars(slot.all) : ActivityPage.tokens(Int(slot.all.rounded()))))
+                            .foregroundStyle(.white.opacity(0.85))
+                        if slot.away > 0 {
+                            Text(" · \(ActivityPage.tokens(slot.away)) without you").foregroundStyle(purple)
+                        }
+                    }
+                    .notchFont(size: 9, weight: .medium, digits: true)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(midnight ? 0.55 : 0.7)))
+                    .padding(.leading, 2)
+                    .padding(.top, 1)
+                } else {
                 HStack(spacing: 0) {
                     Text((spent ? ClaudeUsageRows.dollars(total) : ActivityPage.tokens(Int(total.rounded()))) + " " + (alone ?? "total"))
                         .foregroundStyle(.white.opacity(0.5))
@@ -1311,6 +1360,7 @@ struct ClaudeGraph: View {
                 .notchFont(size: 9, weight: .medium, digits: true)
                 .padding(.leading, 4)
                 .padding(.top, 2)
+                }
             }
             // Gone back: which span it is.
             if let range = span.range(now: now, page: page) {
@@ -1322,6 +1372,17 @@ struct ClaudeGraph: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
+    }
+
+    /// The bar pointed at, if it's one of `span`'s.
+    private func pointed(_ span: ClaudeSpan) -> Int? {
+        (hovered.value ?? pointedAt).flatMap { $0 < span.count ? $0 : nil }
+    }
+
+    /// The box round another computer's share: a dark green, paled in Midnight's look.
+    static func otherComputerColor(_ theme: NotchTheme) -> Color {
+        let green = Color(red: 0.13, green: 0.55, blue: 0.29)
+        return theme == .midnight ? Midnight.pale(green, keep: 0.7) : green
     }
 
     /// The outline of what Claude used without you: purple, paled in Midnight's look.
@@ -1357,8 +1418,13 @@ struct ClaudeGraph: View {
     }
 
     private func legend(_ account: ClaudeAccount, mark: Int, span: ClaudeSpan, page: Int) -> some View {
-        let own = span.sums(series(account), page: page)
-        let others = remote(account, mark: mark).map { ($0.device, span.sums($0.series, page: page)) }
+        // The bar pointed at's, or the page's.
+        let pointed = self.pointed(span)
+        func sums(_ series: TokenUsage.Series) -> (tokens: Int, output: Int, spent: Double) {
+            pointed.map { span.at($0, series, page: page) } ?? span.sums(series, page: page)
+        }
+        let own = sums(series(account))
+        let others = remote(account, mark: mark).map { ($0.device, sums($0.series)) }
         // This Mac's and the others' together, and each other's said after.
         let sums = others.reduce(own) { ($0.tokens + $1.1.tokens, $0.output + $1.1.output, $0.spent + $1.1.spent) }
         let color = ClaudeWindowRow.color(mark, theme: theme)
@@ -1375,9 +1441,9 @@ struct ClaudeGraph: View {
             ForEach(others, id: \.0) { device, share in
                 Text("\(device) \(ActivityPage.tokens(share.tokens))")
                     .notchFont(size: 10, weight: .medium, digits: true)
-                    .foregroundStyle(color.opacity(0.75))
+                    .foregroundStyle(Self.otherComputerColor(theme).opacity(theme == .midnight ? 0.9 : 1))
                     .lineLimit(1)
-                    .help("of them, on \(device): \(ActivityPage.tokens(share.tokens)) tokens, \(ClaudeUsageRows.dollars(share.spent)) (striped on the bars)")
+                    .help("of them, on \(device): \(ActivityPage.tokens(share.tokens)) tokens, \(ClaudeUsageRows.dollars(share.spent)) (boxed in dark green on the bars)")
             }
         }
     }

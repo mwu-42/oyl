@@ -423,12 +423,20 @@ enum ClaudeLimitTest {
         pcShare.daily[TokenUsage.days - 1] = 2_000_000; pcShare.daily[TokenUsage.days - 2] = 900_000
         pcShare.hoursSpend = pcShare.hours.map { Double($0) / 50_000 }
         pcShare.dailySpend = pcShare.daily.map { Double($0) / 50_000 }
-        usage.remote = [TokenUsage.RemoteShare(device: "PC", account: "personal", series: pcShare)]
+        // The PC's on both accounts: its school's chats sent apart from its personal's.
+        var pcSchool = pcShare
+        pcSchool.daily = pcShare.daily.map { $0 / 2 }; pcSchool.hours = pcShare.hours.map { $0 / 3 }
+        pcSchool.dailySpend = pcSchool.daily.map { Double($0) / 50_000 }; pcSchool.hoursSpend = pcSchool.hours.map { Double($0) / 50_000 }
+        usage.remote = [TokenUsage.RemoteShare(device: "PC", account: "personal", series: pcShare),
+                        TokenUsage.RemoteShare(device: "PC", account: "school", series: pcSchool)]
+        let sent = { (account: String) in RemoteUsage.Device(name: "PC", account: account, heard: Date(), replies: []) }
+        check(RemoteUsage.key(sent("school")) != RemoteUsage.key(sent("personal")), "one PC's two accounts kept apart")
         for (name, look) in [("gargoyle", NotchTheme.standard), ("midnight", NotchTheme.midnight)] {
-            for (span, page, only) in ClaudeSpan.allCases.map({ ($0, 0, "") }) + [(ClaudeSpan.today, 1, ""), (ClaudeSpan.week, 1, ""), (ClaudeSpan.week, 0, personal.name)] {
+            for (span, page, only) in ClaudeSpan.allCases.map({ ($0, 0, "") }) + [(ClaudeSpan.today, 1, ""), (ClaudeSpan.week, 1, ""), (ClaudeSpan.week, 0, personal.name), (ClaudeSpan.week, 0, "pointed")] {
                 UserDefaults.standard.set(span.rawValue, forKey: "usage.claudeSpan")
-                UserDefaults.standard.set(only, forKey: ClaudeGraph.onlyKey)
-                let graph = ClaudeGraph(totals: usage, accounts: [.default, personal], now: at(26, 16, 20), startingPage: page, swipes: false)
+                UserDefaults.standard.set(only == "pointed" ? "" : only, forKey: ClaudeGraph.onlyKey)
+                let graph = ClaudeGraph(totals: usage, accounts: [.default, personal], now: at(26, 16, 20), startingPage: page, swipes: false,
+                                        pointedAt: only == "pointed" ? 5 : nil)
                     .padding(.horizontal, 24)
                     .padding(.vertical, 10)
                     .frame(width: Layout.expandedWidth, height: ClaudeGraph.height(accounts: 2) + 20)
@@ -437,7 +445,7 @@ enum ClaudeLimitTest {
                 let renderer = ImageRenderer(content: graph.transaction { $0.animation = nil; $0.disablesAnimations = true })
                 renderer.scale = 2
                 guard let image = renderer.cgImage else { check(false, "graph \(name): no picture"); continue }
-                let url = URL(fileURLWithPath: folder).appendingPathComponent("graph-\(name)-\(span.rawValue)\(page > 0 ? "-back" : "")\(only.isEmpty ? "" : "-personal").png")
+                let url = URL(fileURLWithPath: folder).appendingPathComponent("graph-\(name)-\(span.rawValue)\(page > 0 ? "-back" : "")\(only.isEmpty ? "" : "-" + (only == "pointed" ? "pointed" : "personal")).png")
                 try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
                 check(FileManager.default.fileExists(atPath: url.path), "graph-\(name)-\(span.rawValue) drawn")
             }
