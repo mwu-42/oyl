@@ -346,7 +346,7 @@ The camera tracks at 640×480, reads fewer frames when the Mac is busy or hot, a
 
 - **The PC side:** a small script, `pc/oyl-usage.ps1` (set up once with `-Install`; see `pc/README.txt`), reads Claude Code's chats every five minutes and sends just the numbers of each reply: when, which model, how many tokens. Never a word of what was said, nor a folder's name.
 - **The Mac side:** Oyl listens only on its own tailnet address (port 47681), and only with the code it makes, so nothing on the Wi-Fi or the internet can reach it.
-- **On Claude's graph**, the PC's share is in its account's color, boxed in dark green, and named in green on the account's line ("PC 1.2M"). Each account a PC sends is kept apart, so its school chats would go on school's bars. (The script now always sends its chats as personal's.)
+- **On Claude's graph**, the PC's share is in its account's color, boxed in dark green, and named in green on the account's line ("PC 1.2M"). Each account a PC sends is kept apart, so its school chats would go on school's bars. (For now the script sends all its chats as personal's.)
 - **The PC page** (last of the stats tabs) shows its processor, memory, battery and NVIDIA card, whether it's online, **Screen off**, and **Open**, which opens it in RustDesk. Nothing Oyl sends wakes the PC or its screen.
 - **Taildrop:** a shelf item can go to the PC (the PC button beside AirDrop), landing in its Downloads.
 
