@@ -8,8 +8,11 @@ import os
 /// one of Oyl's own low, round tones (see `ChimeTone`), one of macOS's, any sound file put in
 /// Oyl's sounds folder, or none. Not for one you're looking at already (its app in front, and in an
 /// editor, its folder's window), not while Oyl's off, not for one first seen already done or waiting
-/// (as Oyl starts), and never more than one a second and a half, however many finish together. On
-/// the Agents settings, off to begin with.
+/// (as Oyl starts), and never more than one a second and a half, however many finish together. Done
+/// only once it's stayed done `settle` seconds (a page or a chat whose writing flickers off for a
+/// moment isn't done), one chat's done not again within `again`, and one app's (the Claude app's
+/// chats and Cowork's tasks, one app) one sound a `sameApp`. On the Agents settings, off to begin
+/// with; muted from the notch's right-click, all of them or a desktop's (see `ChimeSettings.mute`).
 @MainActor
 final class AgentChimes {
     enum Kind: Equatable {
@@ -29,6 +32,17 @@ final class AgentChimes {
     private var recent: [AgentSession] = []
     static let apart: TimeInterval = 1.5
     static let remembered = 8
+    static let settle: TimeInterval = 8
+    nonisolated static let again: TimeInterval = 90
+    nonisolated static let sameApp: TimeInterval = 20
+    /// Dones waiting out `settle`, by session.
+    private var pending: [String: (session: AgentSession, at: Date)] = [:]
+    private var settling: DispatchWorkItem?
+    /// When each session, and each app (see `app(of:)`), last made a sound.
+    private var soundedSession: [String: Date] = [:]
+    private var soundedApp: [String: Date] = [:]
+    private var theme = NotchTheme.standard
+    private var isOff = false
 
     /// The latest Claude to have finished (or begun waiting) that's still running, as it is now
     /// among `sessions`: one that's quit has nothing to bring up (opening its folder would only
@@ -109,18 +123,72 @@ final class AgentChimes {
         SeenDesks.shared.sessions = claudes
         SeenDesks.shared.look(at: now)
         let heard = claudes.compactMap { session in Self.chime(from: before[session.id], to: session.activity).map { ($0, session) } }
-        guard !heard.isEmpty else { return }
+        self.theme = theme
+        self.isOff = isOff
+        // A done waits to be sure (back at work meanwhile, it wasn't); waiting for you's at once.
+        for (kind, session) in heard where kind == .done { pending[session.id] = (session, now) }
+        pending = pending.filter { id, _ in stillDone(id) }
+        if !pending.isEmpty { settleSoon() }
+        let waiting = heard.filter { $0.0 == .waiting }
+        guard !waiting.isEmpty else { return }
+        sound(waiting, at: now)
+    }
+
+    /// The dones that have stayed done `settle`, sounded; looked at again for the rest.
+    private func settleSoon() {
+        guard settling == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.settling = nil
+                let now = Date()
+                let ready = self.pending.filter { id, done in
+                    now.timeIntervalSince(done.at) >= Self.settle && self.stillDone(id)
+                }
+                for id in ready.keys { self.pending[id] = nil }
+                self.pending = self.pending.filter { id, _ in self.stillDone(id) }
+                if !ready.isEmpty { self.sound(ready.values.sorted { $0.at < $1.at }.map { (.done, $0.session) }, at: now) }
+                if !self.pending.isEmpty { self.settleSoon() }
+            }
+        }
+        settling = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+    }
+
+    /// Still done (or gone: a browser's or an app's Oyl goes as it's done), not back at work.
+    private func stillDone(_ id: String) -> Bool { last[id].map { $0 == .done || $0 == .idle } ?? true }
+
+    /// The app a sound's from, for one a `sameApp`: Cowork's tasks are the Claude app's.
+    nonisolated static func app(of source: String) -> String { source == "Cowork" ? "Claude app" : source }
+
+    /// Whether a sound for `kind` from `session` (from `source`) is let through: not a done again
+    /// for a chat that's just had one, nor another from an app that's just made one.
+    nonisolated static func lets(_ kind: Kind, session: String, source: String, at now: Date,
+                                 sessions: [String: Date], apps: [String: Date]) -> Bool {
+        if kind == .done, let last = sessions[session], now.timeIntervalSince(last) < again { return false }
+        if let last = apps[app(of: source)], now.timeIntervalSince(last) < sameApp { return false }
+        return true
+    }
+
+    /// A sound for the first of `heard` (waiting for you before done) that's out of sight and let through.
+    private func sound(_ heard: [(Kind, AgentSession)], at now: Date) {
+        let theme = self.theme, isOff = self.isOff
         // Waiting for you says more than done.
         // None for one you're looking at already (its app in front, and in an editor, its window),
         // unless the lid's shut, when nothing's being looked at.
         let shut = isShut()
-        let unseen = shut ? heard : heard.filter { !Self.isInFront($0.1) }
+        let unseen = (shut ? heard : heard.filter { !Self.isInFront($0.1) }).filter { kind, session in
+            Self.lets(kind, session: session.id, source: Self.source(of: session), at: now, sessions: soundedSession, apps: soundedApp)
+        }
         guard let (kind, session) = unseen.first(where: { $0.0 == .waiting }) ?? unseen.first else { return }
         recent.removeAll { $0.id == session.id }
         recent.append(session)
         if recent.count > Self.remembered { recent.removeFirst(recent.count - Self.remembered) }
         guard Feature.agentSounds.isOn, !isOff, now.timeIntervalSince(lastChime) >= Self.apart else { return }
         lastChime = now
+        soundedSession[session.id] = now
+        soundedApp[Self.app(of: Self.source(of: session))] = now
+        soundedSession = soundedSession.filter { now.timeIntervalSince($0.value) < Self.again }
         // Its desktop's sound, if it has one and the desktop can be told; else its app's. Either
         // way, the desktop it came from's marked in the desktops' list (see `DeskChimes`).
         // Its desktop as its app's windows say, else where it was last seen (see `SeenDesks`).
@@ -141,7 +209,7 @@ final class AgentChimes {
                         (desk ?? ChimeSettings.shared.voice(for: source)).play(kind, midnight: midnight)
                     }
                     let how = found != nil ? "by its app's windows" : space != nil ? "where it was last seen" : "not found"
-                    Self.log.notice("A sound for a Claude in \(source, privacy: .public): its desktop \(how, privacy: .public)")
+                    Self.log.notice("A sound (\(kind == .done ? "done" : "waiting", privacy: .public)) for a Claude in \(source, privacy: .public): its desktop \(how, privacy: .public)")
                     if let space { DeskChimes.shared.rang(space, kind) }
                 }
             }
@@ -397,6 +465,12 @@ final class ChimeSettings: ObservableObject {
         if desks.count > 300 { for key in desks.keys.filter({ $0.hasPrefix("window:") }).prefix(desks.count - 300) { desks[key] = nil } }
         defaults.set(desks, forKey: Self.desksKey)
     }
+
+    /// A desktop's Claudes muted: its own sound Silent.
+    func isMuted(_ space: CurrentSpace) -> Bool { desk(space)?.id == ChimeVoice.silent.id }
+
+    /// A desktop's Claudes muted, or (unmuted) back to their app's sound.
+    func mute(_ space: CurrentSpace, _ muted: Bool) { setDesk(space, to: muted ? .silent : nil) }
 
     /// A place a Claude's been seen running in.
     func saw(_ source: String) {

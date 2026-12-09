@@ -165,10 +165,12 @@ Oyl watches for agents on any Mac with its **agent radar**: a list of the agents
 **🔔 Sound when Claude's done** (off to begin with) plays a sound as a Claude finishes its turn, and another as it starts waiting for you (a permission or a question).
 
 - **The sounds:** Oyl's own low, round tones (three notes rising for done, two soft taps for waiting), never more than one every 1.5 s.
+- **Only when it's really done:** done sounds once it's stayed done 8 seconds (a chat whose writing flickers off for a moment isn't done), not again for the same chat within 90 seconds, and one app (the Claude app and Cowork count as one) makes one sound in 20 seconds.
+- **Mute, quickly:** right-click the notch for **Claude's sounds** (all of them, on or off) and **mute Claude on** the desktop you're on.
 - **Not for one you're looking at** (its app in front), unless the lid's shut with the Mac kept awake.
 - **Volume:** ‹ › a tenth quieter or louder, 10% to 150% of the Mac's volume; click it to hear one.
 - **Per place:** each place a Claude runs (VS Code, Terminal, the Claude app, Cowork…) gets its own row once seen, plus Everywhere else. ‹ › picks from Oyl's eight tones (Ember, Hearth, Driftwood, Lantern, Moonrise, Pebble, Low Tide, Ripple), any sound file in Oyl's sounds folder (`~/Library/Application Support/nott/sounds`), macOS's own, or none.
-- **Per desktop:** in the [desktops list](#the-desktops-list), point at a desktop and click its sound button to give it its own.
+- **Per desktop:** in the [desktops list](#the-desktops-list), point at a desktop and click **mute** (its row then says "muted"), or its sound button to give it its own.
 - **Marks in the desktops list:** the desktop a sound came from is marked for a quarter of an hour, or until you go there: amber with a bell for one waiting on you, mint with a check for one that's done. A desktop with agents at work shows a breathing orange dot, with a count if more than one.
 
 ---

@@ -51,6 +51,12 @@ struct NotchView: View {
                 }
                 Divider()
             }
+            // Claude's sounds, all of them, or this desktop's.
+            FeatureToggle(.agentSounds, "Claude's sounds")
+            if Feature.agentSounds.isOn, let here = state.here {
+                Toggle("mute Claude on \(here.name)", isOn: Binding { ChimeSettings.shared.isMuted(here.space) } set: { ChimeSettings.shared.mute(here.space, $0) })
+            }
+            Divider()
             Button("settings…") {
                 state.page = .settings
                 state.isRevealing = true

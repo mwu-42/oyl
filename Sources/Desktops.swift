@@ -1610,7 +1610,7 @@ private struct DeskRow: View {
             if let working = model.atWork[desk.id], working > 0, !renaming { DeskAtWork(count: working) }
             if let rang = model.rang[desk.id], !renaming { DeskRangMark(rang: rang) }
             if let sound = model.soundNames[desk.id], !renaming {
-                Text("♪ " + sound)
+                Text(sound == ChimeVoice.silent.name ? "muted" : "♪ " + sound)
                     .font(midnight ? Midnight.italic(12) : .system(size: 10.5, weight: .medium))
                     .foregroundStyle(midnight ? Midnight.silver.opacity(0.5) : .white.opacity(0.38))
                     .lineLimit(1)
@@ -1619,6 +1619,11 @@ private struct DeskRow: View {
             Spacer(minLength: 8)
             if showsActions {
                 if model.picksSounds {
+                    let muted = model.soundOf(desk.id)?.id == ChimeVoice.silent.id
+                    DeskAction(word: muted ? "unmute" : "mute", symbol: muted ? "speaker.wave.2" : "speaker.slash",
+                               help: muted ? "its Claudes' sounds back" : "no sound from a Claude here") {
+                        model.chooseSound(desk.id, muted ? nil : .silent)
+                    }
                     DeskAction(word: "sound", symbol: "speaker.wave.2", help: "its sound when a Claude's done here") {
                         withAnimation(model.shuffle) { model.picking = model.picking == desk.id ? nil : desk.id }
                     }

@@ -153,6 +153,19 @@ enum MissionGroupsTest {
         check(AgentChimes.chime(from: .running, to: .done) == .done && AgentChimes.chime(from: .coding, to: .idle) == .done, "at work, then done: done")
         check(AgentChimes.chime(from: .thinking, to: .waiting) == .waiting && AgentChimes.chime(from: .done, to: .waiting) == .waiting, "newly waiting for you")
         check(AgentChimes.chime(from: nil, to: .waiting) == nil && AgentChimes.chime(from: nil, to: .done) == nil, "first seen already so (as Oyl starts): nothing")
+        // Not again so soon: a chat's done twice in 90 s, or one app twice in 20 (Cowork's the Claude app's).
+        let soundedAt = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let chat = ["c1": soundedAt], app = ["Claude app": soundedAt]
+        check(!AgentChimes.lets(.done, session: "c1", source: "VS Code", at: soundedAt.addingTimeInterval(40), sessions: chat, apps: [:]),
+              "the same chat done again in 40 s: no")
+        check(AgentChimes.lets(.done, session: "c1", source: "VS Code", at: soundedAt.addingTimeInterval(100), sessions: chat, apps: [:]),
+              "in 100 s: yes")
+        check(AgentChimes.lets(.waiting, session: "c1", source: "VS Code", at: soundedAt.addingTimeInterval(40), sessions: chat, apps: [:]),
+              "the same chat waiting for you after: yes")
+        check(!AgentChimes.lets(.done, session: "c2", source: "Cowork", at: soundedAt.addingTimeInterval(2), sessions: [:], apps: app),
+              "Cowork's task 2 s after the Claude app's chat: no (one app, one sound)")
+        check(AgentChimes.lets(.done, session: "c2", source: "VS Code", at: soundedAt.addingTimeInterval(2), sessions: [:], apps: app),
+              "another app's: yes")
         check(AgentChimes.chime(from: .waiting, to: .waiting) == nil && AgentChimes.chime(from: .idle, to: .done) == nil
               && AgentChimes.chime(from: .running, to: .coding) == nil, "no change, or not after work: nothing")
         // Looking at it already: an editor's window in front names its folder.

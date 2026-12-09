@@ -201,6 +201,13 @@ final class NotchState: ObservableObject {
     /// What could be watched as an agent in the app in front (its tab's site, in a browser),
     /// worked out as the pointer comes to the notch.
     @Published var front: RadarAgent?
+    /// The desktop you're on, and what it's called, as the pointer comes to the notch: for its
+    /// right-click's muting of its Claudes.
+    @Published var here: Here?
+    struct Here: Equatable {
+        let space: CurrentSpace
+        let name: String
+    }
     @Published var inFullscreen = false  // a fullscreen app is in front
     /// The lyrics: under the song in the notch (and, with `showsLyricsClosed`, on the menu bar),
     /// for every song that has some, until they're turned off (a song without any in between just
@@ -1440,6 +1447,8 @@ final class NotchController {
     /// the app you were in (Oyl never takes its place), or in a browser, the site its tab's on.
     private func lookAtFront() {
         let app = NSWorkspace.shared.frontmostApplication
+        let here = (NSScreen.main.flatMap(Spaces.current)).map { NotchState.Here(space: $0, name: SpaceNames().name(of: $0)) }
+        if state.here != here { state.here = here }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let front = AgentRadar.front(app: app)
             DispatchQueue.main.async {
