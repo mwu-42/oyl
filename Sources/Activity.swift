@@ -1199,7 +1199,8 @@ struct ClaudeGraph: View {
                     .onContinuousHover { phase in
                         switch phase {
                         case .active(let point):
-                            hovered.value = min(max(Int(point.x / max(geometry.size.width, 1) * CGFloat(span.count)), 0), span.count - 1)
+                            let (sums, peak) = stack(span, page: page)
+                            hovered.value = Self.touched(point, in: geometry.size, sums: sums, peak: peak)
                         case .ended: hovered.value = nil
                         }
                     }
@@ -1267,8 +1268,7 @@ struct ClaudeGraph: View {
         let colors = segments.map { ClaudeWindowRow.color($0.mark, theme: theme) }
         let stripes = segments.map(\.striped)
         let count = span.count
-        let sums = (0..<count).map { slot in columns.reduce(0) { $0 + ($1.indices.contains(slot) ? $1[slot] : 0) } }
-        let peak = span.peak(shown.map { series($0.account) } + shown.flatMap { remote($0.account, mark: $0.mark) }.map(\.series), spent: spent)
+        let (sums, peak) = stack(span, page: page)
         // The slot it is now: the latest page's last; and the one pointed at.
         let current = page == 0 ? count - 1 : -1
         let pointed = self.pointed(span)
@@ -1372,6 +1372,26 @@ struct ClaudeGraph: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
+    }
+
+    /// Each slot's bar, all its accounts' together, and the tallest slot of any page (its scale).
+    private func stack(_ span: ClaudeSpan, page: Int) -> (sums: [Double], peak: Double) {
+        let columns = segments(span, page: page).map(\.values)
+        let sums = (0..<span.count).map { slot in columns.reduce(0) { $0 + ($1.indices.contains(slot) ? $1[slot] : 0) } }
+        let peak = span.peak(shown.map { series($0.account) } + shown.flatMap { remote($0.account, mark: $0.mark) }.map(\.series), spent: spent)
+        return (sums, peak)
+    }
+
+    /// The bar under `point` (in bars `size`), only if it's on the bar itself: not the empty space
+    /// over a short one, nor the gap between two. One only just there is a few points tall to point at.
+    static func touched(_ point: CGPoint, in size: CGSize, sums: [Double], peak: Double) -> Int? {
+        let slot = size.width / CGFloat(max(sums.count, 1))
+        let index = Int(point.x / max(slot, 1))
+        guard sums.indices.contains(index), peak > 0, sums[index] > 0 else { return nil }
+        let gap = min(slot * 0.25, 3), across = point.x - CGFloat(index) * slot
+        guard across >= gap / 2, across <= slot - gap / 2 else { return nil }
+        let tall = max(size.height * CGFloat(sums[index] / peak), 4)
+        return point.y >= size.height - tall ? index : nil
     }
 
     /// The bar pointed at, if it's one of `span`'s.

@@ -7,6 +7,15 @@ import SwiftUI
 enum ClaudeLimitTest {
     static func run(render folder: String?) {
         let check = Harness.check
+        // A bar's pointed at only on the bar: four 25-wide slots in 100, 84 tall; the second a tenth of the tallest.
+        let bars = [84.0, 8.4, 0, 42], area = CGSize(width: 100, height: 84)
+        check(ClaudeGraph.touched(CGPoint(x: 12, y: 10), in: area, sums: bars, peak: 84) == 0, "on the tallest: it")
+        check(ClaudeGraph.touched(CGPoint(x: 37, y: 30), in: area, sums: bars, peak: 84) == nil, "over a short one, in the space above it: none")
+        check(ClaudeGraph.touched(CGPoint(x: 37, y: 80), in: area, sums: bars, peak: 84) == 1, "on the short one: it")
+        check(ClaudeGraph.touched(CGPoint(x: 62, y: 83), in: area, sums: bars, peak: 84) == nil, "an empty slot: none")
+        check(ClaudeGraph.touched(CGPoint(x: 75.5, y: 80), in: area, sums: bars, peak: 84) == nil, "the gap between two: none")
+        check(ClaudeGraph.touched(CGPoint(x: 87, y: 45), in: area, sums: bars, peak: 84) == 3, "half height, just inside it: it")
+
         // What Claude used without you: a run no one's at, or long after your last prompt.
         let prompt = Date(timeIntervalSinceReferenceDate: 800_000_000)
         check(TranscriptReader.isWithoutYou(entrypoint: "sdk-cli", at: prompt, lastPrompt: prompt), "claude -p: without you")
