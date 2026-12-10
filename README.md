@@ -134,7 +134,7 @@ In Midnight they're moyls: small planets in their Oyls' colors that drift down i
 At the top left of the menu bar: the desktop you're on, "desktop 2" as Mission Control numbers them, or a fullscreen app's name (with apps side by side in one fullscreen Space, theirs left to right: "google + claude"), until you rename it. The desktops list and Mission Control's names use the same.
 
 - It shows for 3 seconds as you arrive on a desktop, then fades (it stays while the pointer is on it).
-- **Click it to rename** (Return keeps it, Escape doesn't; empty puts its own name back). A fullscreen app's name stays with its window, and with the app itself while it's in just one fullscreen Space.
+- **Click it to rename** (Return keeps it, Escape doesn't; empty puts its own name back). A fullscreen app's name stays with its window, and with the app itself while it's in just one fullscreen Space. Apps side by side (Split View, or two of one app's windows) keep a name given them only while they're together: one of them alone, or opened again, has its own.
 - On a desktop it sits over the Apple menu, and a right-click opens whichever menu is under it. In a fullscreen app it's in the black strip beside the notch, and the menu bar slides down over it as usual.
 
 ### Claude's 5 hours

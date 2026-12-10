@@ -397,6 +397,24 @@ enum DesktopsTest {
         spaceNames.rename(again, to: "")
         let freshly = Spaces.all(in: ["Spaces": [["ManagedSpaceID": 14, "uuid": "H", "type": 4, "pid": 78, "fs_wid": 902]]], boot: 100) { _ in "Safari" }.spaces[0]
         check(spaceNames.name(of: freshly) == "safari", "its own name put back: opened once more, it's the app's own again")
+
+        // Windows side by side, named: theirs only while they're together.
+        let tile = { (window: Int) -> [String: Any] in ["appName": "Code", "fs_wid": window, "TileWindowID": window, "TileRect": ["X": window]] }
+        let pair = { (uuid: String, id: Int) -> [String: Any] in
+            ["ManagedSpaceID": id, "uuid": uuid, "type": 4, "pid": 60, "fs_wid": 500, "TileLayoutManager": ["TileSpaces": [tile(500), tile(501)]]]
+        }
+        let split = Spaces.all(in: ["Spaces": [pair("P", 20)]], boot: 100) { _ in "Code" }.spaces[0]
+        check(split.together != nil && split.app == nil, "two of one app's side by side: together, and not the app's")
+        spaceNames.rename(split, to: "split code")
+        check(spaceNames.name(of: split) == "split code", "named together")
+        let alone = Spaces.all(in: ["Spaces": [["ManagedSpaceID": 20, "uuid": "P", "type": 4, "pid": 60, "fs_wid": 500]]], boot: 100) { _ in "Code" }.spaces[0]
+        check(spaceNames.name(of: alone) == "code", "one of them alone, in that Space and window: its own name (\(spaceNames.name(of: alone)))")
+        let reopenedAlone = Spaces.all(in: ["Spaces": [["ManagedSpaceID": 21, "uuid": "Q", "type": 4, "pid": 61, "fs_wid": 600]]], boot: 100) { _ in "Code" }.spaces[0]
+        check(spaceNames.name(of: reopenedAlone) == "code", "the app opened again: its own name (\(spaceNames.name(of: reopenedAlone)))")
+        let again2 = Spaces.all(in: ["Spaces": [pair("R", 22)]], boot: 100) { _ in "Code" }.spaces[0]
+        check(spaceNames.name(of: again2) == "split code", "the same two side by side again: its name back")
+        spaceNames.rename(again2, to: "")
+        check(spaceNames.name(of: split) == "code", "its own name put back")
         scratch.removePersistentDomain(forName: suite)
 
         // Mission Control's shortcuts.

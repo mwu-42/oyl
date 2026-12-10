@@ -13,6 +13,10 @@ struct CurrentSpace: Equatable {
     /// A fullscreen app's own, while it's in only this one fullscreen Space: the name stays with
     /// the app, so it's back when the app quits and opens again (a new window, and a new Space).
     var app: String? = nil
+    /// Windows side by side in it (Split View, or one tiled into another's, even two of one app's):
+    /// them together, by their windows, as a name given it is kept (see `SpaceNames`), so it's
+    /// theirs only while they're together, never one's once it's alone or opened again.
+    var together: String? = nil
     /// "desktop 2", as Mission Control numbers them; a fullscreen app's, the app's name: in lower
     /// case, as names Oyl gives are (one you type is kept as you type it).
     let standard: String
@@ -62,8 +66,13 @@ enum Spaces {
             let mates = (display["Spaces"] as? [[String: Any]] ?? []).filter {
                 number($0["type"]) == FullscreenSpace.fullscreenType && number($0["pid"]) == number(space["pid"])
             }
-            let app = own.flatMap { mates.count == 1 && tiled.count <= 1 ? "app:" + $0.lowercased() : nil }
-            return CurrentSpace(key: key, window: window, app: app, standard: name.lowercased(), isFullscreen: true, id: id, pid: pid)
+            let tiles = (space["TileLayoutManager"] as? [String: Any])?["TileSpaces"] as? [[String: Any]] ?? []
+            let windows = tiles.compactMap { number($0["fs_wid"]) ?? number($0["TileWindowID"]) }.sorted()
+            // (Its windows unknown, the Space's own: still not a key one of them alone would have.)
+            let together = tiles.count > 1 ? "together:" + (windows.count == tiles.count ? windows.map { "\(boot)-\($0)" }.joined(separator: "+") : key) : nil
+            let app = own.flatMap { mates.count == 1 && together == nil ? "app:" + $0.lowercased() : nil }
+            return CurrentSpace(key: key, window: window, app: app, together: together, standard: name.lowercased(), isFullscreen: true,
+                                id: id, pid: pid)
         }
         let desktops = (display["Spaces"] as? [[String: Any]] ?? []).filter { number($0["type"]) != FullscreenSpace.fullscreenType }
         let index = desktops.firstIndex { number($0["ManagedSpaceID"]) == id }
@@ -125,17 +134,19 @@ struct SpaceNames {
     static let key = "spaces.names"
     /// The longest a name can be.
     static let longest = 40
-    /// How many are kept: past that, fullscreen apps' windows' go first (they're the ones that
-    /// don't last).
+    /// How many are kept: past that, fullscreen apps' windows' (and windows together) go first
+    /// (they're the ones that don't last).
     static let most = 300
 
     var defaults = UserDefaults.standard
 
     private var all: [String: String] { defaults.dictionary(forKey: Self.key) as? [String: String] ?? [:] }
 
-    /// What `space` is called: the name it's been given, or its own.
+    /// What `space` is called: the name it's been given, or its own. Windows side by side, what
+    /// they've been called together (or the Space's, named before names went with them).
     func name(of space: CurrentSpace) -> String {
         let all = self.all
+        if let together = space.together { return all[together] ?? all[space.key] ?? space.standard }
         return all[space.key] ?? space.window.flatMap { all[$0] } ?? space.app.flatMap { all[$0] } ?? space.standard
     }
 
@@ -143,14 +154,14 @@ struct SpaceNames {
     func rename(_ space: CurrentSpace, to name: String) {
         var all = self.all
         let name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.longest))
-        let keys = [space.key] + [space.window, space.app].compactMap { $0 }
+        let keys = space.together.map { [$0] } ?? [space.key] + [space.window, space.app].compactMap { $0 }
         if name.isEmpty || name == space.standard {
-            for key in keys { all[key] = nil }
+            for key in keys + (space.together == nil ? [] : [space.key]) { all[key] = nil }
         } else {
             for key in keys { all[key] = name }
         }
         if all.count > Self.most {
-            for key in all.keys.filter({ $0.hasPrefix("window:") && !keys.contains($0) }).prefix(all.count - Self.most) {
+            for key in all.keys.filter({ ($0.hasPrefix("window:") || $0.hasPrefix("together:")) && !keys.contains($0) }).prefix(all.count - Self.most) {
                 all[key] = nil
             }
         }
