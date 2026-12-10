@@ -32,6 +32,7 @@ enum Harness {
         if only == "typing" { MissionTypingTest.run() }
         if only == "heldshot" { HeldShotTest.run(render: CommandLine.arguments[2]) }
         if only == "settings" { SettingsTest.run(render: CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : nil) }
+        if only == "shelfsearch" { ShelfSearchTest.run() }
         if only == "limit" { ClaudeLimitTest.run(render: CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : nil) }
         if only == "lyricslive" {
             Task { @MainActor in

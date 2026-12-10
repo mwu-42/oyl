@@ -437,6 +437,16 @@ final class DockController {
         model.isOpen = false
         model.hovered = nil
         panel.ignoresMouseEvents = true
+        giveBackKeyboard()
+    }
+
+    /// Typed into (the shelf's search), it's had the keyboard: back to the app you were using, as
+    /// ordering out drops it.
+    private func giveBackKeyboard() {
+        guard panel.isKeyWindow else { return }
+        panel.makeFirstResponder(nil)
+        panel.orderOut(nil)
+        panel.orderFrontRegardless()
     }
 
     /// The shelf, over the bar, or put away again: the panel only shrinks back once it's gone back
@@ -448,6 +458,7 @@ final class DockController {
             fit()
             return
         }
+        giveBackKeyboard()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.model.isOpen, !self.model.isShelving else { return }
@@ -542,7 +553,7 @@ final class DockController {
 }
 
 final class DockHostingView: NSHostingView<DockView> {
-    // The panel's never key, so the first click has to reach the icons directly.
+    // The panel's only key while the shelf's search is typed in, so the first click has to reach the icons directly.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 

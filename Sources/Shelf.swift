@@ -69,6 +69,13 @@ final class Shelf: ObservableObject {
     /// path: empty for one there was nothing to go by in. Kept across launches, so each is only
     /// looked at once.
     @Published private(set) var labels: [String: String]
+    /// What's typed into its search (see `search`), and what's been found for it, shown in place
+    /// of the rest: nil while nothing's typed.
+    @Published private(set) var query = ""
+    private var found: [Item]?
+    private var searching: DispatchWorkItem?
+    /// What's on it while it isn't searching.
+    private var regular: [Item] = []
 
     /// The most of each of screenshots and what's been saved, and of Claude's.
     nonisolated static let shownWatched = 12
@@ -432,8 +439,9 @@ final class Shelf: ObservableObject {
             ? ClaudeFiles.shared.recent.map { Item(url: URL(fileURLWithPath: $0.path), kind: .claude, date: $0.date) }
                 .filter { !Self.isHidden($0, hiddenAt) && files.fileExists(atPath: $0.url.path) }
             : []
-        let all = Self.shown(claude: claude, watched: watched + fromPhotos, kept: kept.filter { files.fileExists(atPath: $0.url.path) },
+        regular = Self.shown(claude: claude, watched: watched + fromPhotos, kept: kept.filter { files.fileExists(atPath: $0.url.path) },
                              hidden: hiddenAt)
+        let all = found?.filter { files.fileExists(atPath: $0.url.path) } ?? regular
         if all != items { items = all }
         let urls = Set(all.map(\.url))
         // What's gone from it isn't picked out any more.
@@ -464,6 +472,114 @@ final class Shelf: ObservableObject {
     /// Taken off, and not saved again since.
     nonisolated static func isHidden(_ item: Item, _ hidden: [String: Date]) -> Bool {
         hidden[item.url.path].map { item.date <= $0 } ?? false
+    }
+
+    // MARK: Searching
+
+    nonisolated static let foundMost = 40
+
+    /// Searched: what's on it, and everything in the folders it watches (Downloads and the folders
+    /// in it two deep, what's come onto the Desktop, the screenshots), that has every word typed in
+    /// its name or label, or that Spotlight finds for it by what's in it (a screenshot's words too,
+    /// once it's read them). Taken off the shelf or not. Newest first, the latest `foundMost`.
+    func search(_ text: String) {
+        query = text
+        searching?.cancel()
+        let words = Self.words(text)
+        guard !words.isEmpty else {
+            found = nil
+            refresh()
+            return
+        }
+        let folders = watchedFolders, labels = labels, regular = regular
+        // Once typing stops a moment, not every key.
+        let work = DispatchWorkItem { [weak self] in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let hits = Self.search(words, spotlight: Self.spotlight(text, in: folders.map(\.folder)), in: folders,
+                                       labels: labels, shown: regular)
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self, self.query == text else { return }
+                        self.found = hits
+                        self.refresh()
+                    }
+                }
+            }
+        }
+        searching = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
+    }
+
+    nonisolated static func words(_ text: String) -> [String] { text.split(whereSeparator: \.isWhitespace).map(String.init) }
+
+    /// Every one of `words` is in its name or label, whatever their case or accents.
+    nonisolated static func matches(_ item: Item, _ words: [String], label: String?) -> Bool {
+        let said = item.url.lastPathComponent + " " + (label ?? "")
+        return words.allSatisfy { said.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+
+    /// Of what's `shown` and what's in `folders`, those matching `words` (see `matches`) or in
+    /// `spotlight` (what Spotlight found), each as the shelf would have it.
+    nonisolated static func search(_ words: [String], spotlight: [URL], in folders: [Watched], labels: [String: String],
+                                   shown: [Item]) -> [Item] {
+        let spotlit = Set(spotlight.map(\.standardizedFileURL.path))
+        // By the same paths as the rest, however a folder was come to.
+        let labels = Dictionary(labels.map { (URL(fileURLWithPath: $0.key).standardizedFileURL.path, $0.value) }) { first, _ in first }
+        var all: [String: Item] = [:]
+        for item in shown { all[item.url.standardizedFileURL.path] = item }
+        for url in spotlight + folders.flatMap(everything) {
+            let path = url.standardizedFileURL.path
+            guard all[path] == nil, let watched = watching(url, in: folders), let values = try? url.resourceValues(forKeys: fileKeys),
+                  let item = item(url, values, in: watched) else { continue }
+            all[path] = item
+        }
+        return Array(all.filter { spotlit.contains($0.key) || matches($0.value, words, label: labels[$0.key]) }
+            .values.sorted { $0.date > $1.date }.prefix(foundMost))
+    }
+
+    /// What's in `watched`, and in the folders in it as far down as it looks (not inside
+    /// packages), up to a few thousand.
+    nonisolated static func everything(in watched: Watched) -> [URL] {
+        guard let walk = FileManager.default.enumerator(at: watched.folder, includingPropertiesForKeys: Array(fileKeys),
+                                                        options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+        var urls: [URL] = []
+        for case let url as URL in walk {
+            if walk.level > watched.depth { walk.skipDescendants() }
+            urls.append(url)
+            if urls.count >= 4000 { break }
+        }
+        return urls
+    }
+
+    /// How `url` is in `folders`: as what's in a folder it watches, or (further into one it looks
+    /// into, no further than it looks) as what's been saved into the folder it's in.
+    nonisolated static func watching(_ url: URL, in folders: [Watched]) -> Watched? {
+        let path = url.standardizedFileURL.pathComponents
+        for watched in folders {
+            let folder = watched.folder.standardizedFileURL.pathComponents
+            guard path.count > folder.count, Array(path.prefix(folder.count)) == folder else { continue }
+            if path.count == folder.count + 1 { return watched }
+            if watched.saved, path.count - folder.count - 1 <= watched.depth { return Watched(folder: url.deletingLastPathComponent(), saved: true) }
+        }
+        return nil
+    }
+
+    /// What Spotlight finds for `text` in `folders`, by name or what's in it; nothing, if it can't
+    /// be asked.
+    nonisolated static func spotlight(_ text: String, in folders: [URL]) -> [URL] {
+        // (With none, it'd look everywhere.)
+        guard !folders.isEmpty else { return [] }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
+        // (A space first, so what's typed is never taken for one of its options: "-name".)
+        process.arguments = folders.flatMap { ["-onlyin", $0.path] } + [" " + text]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return [] }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(decoding: data, as: UTF8.self).split(separator: "\n").map { URL(fileURLWithPath: String($0)) }
     }
 
     /// The label for an item, once there is one.
@@ -662,6 +778,7 @@ final class Shelf: ObservableObject {
             UserDefaults.standard.set(hiddenAt, forKey: key("hiddenAt"))
         }
         kept.removeAll { $0.url == item.url }
+        found?.removeAll { $0.url == item.url }
         saveKept()
         refresh()
     }
@@ -822,6 +939,7 @@ final class Shelf: ObservableObject {
         thumbnailDates[renamed] = thumbnailDates.removeValue(forKey: item.url)
         watched = watched.map { $0.url == item.url ? moved : $0 }
         kept = kept.map { $0.url == item.url ? moved : $0 }
+        found = found?.map { $0.url == item.url ? moved : $0 }
         saveLabels()
         saveKept()
         refresh()

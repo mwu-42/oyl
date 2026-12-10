@@ -31,6 +31,7 @@ struct ShelfCard: View {
                     .notchFont(size: 11, weight: .semibold, role: .label)
                     .foregroundStyle(.white.opacity(0.6))
                     .help("drag one out (⌘-drag to use it once, then it goes in the Trash), or drop a file to convert")
+                search
                 Spacer(minLength: 8)
                 if taking {
                     Text("let go to keep it here")
@@ -73,7 +74,10 @@ struct ShelfCard: View {
         .frame(width: width, height: Self.height, alignment: .topLeading)
         // A click off the tiles lets go of what's picked out, as it does once the shelf's put away.
         .background(Color.clear.contentShape(Rectangle()).onTapGesture { shelf.clearSelection() })
-        .onDisappear { shelf.clearSelection() }
+        .onDisappear {
+            shelf.clearSelection()
+            shelf.search("")
+        }
         .background {
             // Black, as the notch; or night, thinning out at its edges.
             if midnight {
@@ -100,6 +104,27 @@ struct ShelfCard: View {
         .animation(.easeOut(duration: 0.15), value: taking)
         .animation(.easeOut(duration: 0.15), value: shelf.selection.count > 1)
         .animation(NotchView.open, value: shelf.items.map(\.id))
+    }
+
+    /// Typed into, the row's what's found for it (see `Shelf.search`); Escape clears it.
+    private var search: some View {
+        let midnight = theme == .midnight
+        return HStack(spacing: 4) {
+            Image(systemName: "magnifyingglass")
+                .notchSymbol(size: 9, weight: .semibold)
+                .foregroundStyle(.white.opacity(0.5))
+            TextField("", text: Binding(get: { shelf.query }, set: { shelf.search($0) }),
+                      prompt: Text("search names and text").foregroundColor(.white.opacity(0.35)))
+                .textFieldStyle(.plain)
+                .notchFont(size: 10, role: .body)
+                .foregroundStyle(.white.opacity(0.9))
+                .onExitCommand { shelf.search("") }
+        }
+        .padding(.horizontal, 7)
+        .frame(width: 150, height: 18)
+        .background(Capsule().fill(.white.opacity(midnight ? 0 : 0.12)))
+        .overlay(Capsule().strokeBorder(Midnight.silver.opacity(midnight ? 0.5 : 0), lineWidth: 0.6))
+        .help("find a screenshot or download by its name, its label, or the words in it")
     }
 
     /// How many are picked out, and a way to let go of them.
@@ -147,6 +172,10 @@ struct ShelfCard: View {
                 .buttonStyle(.plain)
                 .notchFont(size: 11, weight: .medium)
                 .foregroundStyle(theme.tint(.blue))
+            } else if !shelf.query.isEmpty {
+                Text("nothing found for “\(shelf.query)”")
+                    .notchFont(size: 11)
+                    .foregroundStyle(.white.opacity(0.5))
             } else {
                 Image(systemName: "tray")
                     .notchSymbol(size: 18, weight: .regular)
