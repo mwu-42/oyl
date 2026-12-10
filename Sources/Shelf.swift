@@ -451,7 +451,8 @@ final class Shelf: ObservableObject {
         if current.count != thumbnails.count { thumbnails = current }
         thumbnailDates = thumbnailDates.filter { urls.contains($0.key) }
         for item in all where thumbnails[item.url] == nil || thumbnailDates[item.url] != item.date { makeThumbnail(for: item) }
-        unlabeled = all.filter { $0.isCapture && labels[$0.url.path] == nil && $0.url != labeling }
+        // (Not what a search turns up: only what the shelf has.)
+        unlabeled = regular.filter { $0.isCapture && labels[$0.url.path] == nil && $0.url != labeling }
         labelNext()
         pickWaiting()
     }
