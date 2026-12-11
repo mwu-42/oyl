@@ -427,7 +427,7 @@ final class DockController {
     /// used), and longer still just after a menu or the file picker's gone, which may have left
     /// the pointer off it.
     nonisolated static func grace(shelving: Bool, sinceLetGo: TimeInterval?) -> TimeInterval {
-        max(shelving ? 0.5 : 0.3, 1.2 - (sinceLetGo ?? .infinity))
+        max(shelving ? 0.4 : 0.3, 1.2 - (sinceLetGo ?? .infinity))
     }
 
     private func close() {
@@ -550,7 +550,7 @@ final class DockController {
     nonisolated static func nearArea(bar: NSRect, card: NSRect?) -> NSRect {
         guard let card else { return NSRect(x: bar.minX - 18, y: bar.minY, width: bar.width + 36, height: bar.height + 18) }
         let both = bar.union(card)
-        return NSRect(x: both.minX - 36, y: both.minY, width: both.width + 72, height: both.height + 32)
+        return NSRect(x: both.minX - 24, y: both.minY, width: both.width + 48, height: both.height + 20)
     }
 
     /// Where the shelf's card is.
