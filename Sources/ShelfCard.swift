@@ -15,11 +15,17 @@ struct ShelfCard: View {
     let width: CGFloat
     /// Keeps the Dock up (true) while a menu or the file picker is, and lets it go again.
     let hold: (Bool) -> Void
+    /// Gives the panel the keyboard (true) for the search, and back to the app you were in.
+    let keyboard: (Bool) -> Void
     @StateObject private var targeted = LocalState(false)
+    /// The search opened out of its button (see `search`).
+    @StateObject private var searching = LocalState(false)
+    @FocusState private var typing: Bool
     @Environment(\.notchTheme) private var theme
 
     static let padding: CGFloat = 14
-    static var height: CGFloat { 2 * padding + 18 + 7 + ShelfTile.height }
+    static let header: CGFloat = 24
+    static var height: CGFloat { 2 * padding + header + 7 + ShelfTile.height }
 
     var body: some View {
         let midnight = theme == .midnight
@@ -27,22 +33,9 @@ struct ShelfCard: View {
         let taking = targeted.value && !ShelfDrag.shared.isDragging
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
-                Text(Shelf.title)
-                    .notchFont(size: 11, weight: .semibold, role: .label)
-                    .foregroundStyle(.white.opacity(0.6))
-                    .help("drag one out (⌘-drag to use it once, then it goes in the Trash), or drop a file to convert")
                 search
                 Spacer(minLength: 8)
-                if taking {
-                    Text("let go to keep it here")
-                        .notchFont(size: 10, role: .body)
-                        .foregroundStyle(.white.opacity(0.8))
-                        .lineLimit(1)
-                } else if shelf.selection.count > 1 {
-                    picked
-                } else {
-                    legend
-                }
+                legend
                 Button { Self.choose(for: shelf, hold: hold) } label: {
                     Image(systemName: "plus")
                         .notchSymbol(size: 9, weight: .bold)
@@ -55,7 +48,7 @@ struct ShelfCard: View {
                 .buttonStyle(PressableStyle())
                 .help("choose files to keep here and convert")
             }
-            .frame(height: 18)
+            .frame(height: Self.header)
 
             if shelf.items.isEmpty {
                 empty
@@ -102,44 +95,58 @@ struct ShelfCard: View {
         }
         .onDrop(of: [.fileURL], isTargeted: $targeted.value, perform: drop)
         .animation(.easeOut(duration: 0.15), value: taking)
-        .animation(.easeOut(duration: 0.15), value: shelf.selection.count > 1)
         .animation(NotchView.open, value: shelf.items.map(\.id))
     }
 
-    /// Typed into, the row's what's found for it (see `Shelf.search`); Escape clears it.
+    /// A magnifying glass, pressed: it opens out into a field to search with, the row then what's
+    /// found (see `Shelf.search`). Escape, or pressing it again, clears it and closes it; so does
+    /// clicking away with nothing typed.
     private var search: some View {
         let midnight = theme == .midnight
+        let open = searching.value || !shelf.query.isEmpty
         return HStack(spacing: 4) {
-            Image(systemName: "magnifyingglass")
-                .notchSymbol(size: 9, weight: .semibold)
-                .foregroundStyle(.white.opacity(0.5))
-            TextField("", text: Binding(get: { shelf.query }, set: { shelf.search($0) }),
-                      prompt: Text("search names and text").foregroundColor(.white.opacity(0.35)))
-                .textFieldStyle(.plain)
-                .notchFont(size: 10, role: .body)
-                .foregroundStyle(.white.opacity(0.9))
-                .onExitCommand { shelf.search("") }
+            Button { open ? closeSearch() : openSearch() } label: {
+                Image(systemName: "magnifyingglass")
+                    .notchSymbol(size: 11, weight: .semibold)
+                    .foregroundStyle(.white.opacity(open ? 0.55 : 0.8))
+                    .frame(width: Self.header, height: Self.header)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(PressableStyle())
+            .help(open ? "close the search" : "search screenshots and downloads by name or the words in them")
+            if open {
+                TextField("", text: Binding(get: { shelf.query }, set: { shelf.search($0) }),
+                          prompt: Text("search screenshots and downloads").foregroundColor(.white.opacity(0.35)))
+                    .textFieldStyle(.plain)
+                    .notchFont(size: 12, role: .body)
+                    .foregroundStyle(.white.opacity(0.9))
+                    .focused($typing)
+                    .onExitCommand { closeSearch() }
+                    .frame(width: 240)
+                    .padding(.trailing, 10)
+                    .transition(.opacity)
+            }
         }
-        .padding(.horizontal, 7)
-        .frame(width: 150, height: 18)
+        .frame(height: Self.header)
         .background(Capsule().fill(.white.opacity(midnight ? 0 : 0.12)))
         .overlay(Capsule().strokeBorder(Midnight.silver.opacity(midnight ? 0.5 : 0), lineWidth: 0.6))
-        .help("find a screenshot or download by its name, its label, or the words in it")
+        .animation(.easeOut(duration: 0.2), value: open)
+        .onChange(of: typing) { _, now in
+            if !now, shelf.query.isEmpty { searching.value = false }
+        }
     }
 
-    /// How many are picked out, and a way to let go of them.
-    private var picked: some View {
-        HStack(spacing: 8) {
-            Text("\(shelf.selection.count) selected · drag them out together")
-                .notchFont(size: 10, role: .body)
-                .foregroundStyle(.white.opacity(0.7))
-                .lineLimit(1)
-            Button("clear") { shelf.clearSelection() }
-                .buttonStyle(.plain)
-                .notchFont(size: 10, weight: .semibold, role: .label)
-                .foregroundStyle(.white.opacity(0.85))
-                .help("let go of what's selected")
-        }
+    private func openSearch() {
+        searching.value = true
+        keyboard(true)
+        DispatchQueue.main.async { typing = true }
+    }
+
+    private func closeSearch() {
+        shelf.search("")
+        searching.value = false
+        typing = false
+        keyboard(false)
     }
 
     /// What each color means, for what's on.

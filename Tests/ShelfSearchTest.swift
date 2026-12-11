@@ -1,11 +1,11 @@
-import Foundation
+import SwiftUI
 
 /// The shelf's search (see `Shelf.search`): what's matched by name or label, how far into the
 /// folders it looks, and what Spotlight's found let in only where the shelf would have it. Made in
 /// a folder of its own; then, only read, a search of the real folders.
 @MainActor
 enum ShelfSearchTest {
-    static func run() {
+    static func run(render folder: String? = nil) {
         let check = Harness.check
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("oyl-shelfsearch-\(UUID().uuidString)")
         let downloads = root.appendingPathComponent("Downloads"), shots = root.appendingPathComponent("Shots")
@@ -40,6 +40,24 @@ enum ShelfSearchTest {
         let withShown = Shelf.search(["receipt"], spotlight: [], in: folders, labels: [:], shown: [claude])
         check(withShown.first?.kind == .claude && withShown.count == 2, "what's on it too, as it is: \(withShown.map(\.url.lastPathComponent))")
         check(Shelf.spotlight("anything", in: []).isEmpty, "Spotlight never asked everywhere")
+
+        // The card's top: the search closed, and open with something typed, in both looks.
+        if let folder {
+            let shelf = Shelf()
+            for (name, look) in [("gargoyle", NotchTheme.standard), ("midnight", NotchTheme.midnight)] {
+                for query in ["", "receipt"] {
+                    shelf.search(query)
+                    let card = ShelfCard(shelf: shelf, width: 560, hold: { _ in }, keyboard: { _ in })
+                        .environment(\.notchTheme, look).padding(30).background(Color(white: 0.25))
+                    let renderer = ImageRenderer(content: card.transaction { $0.animation = nil; $0.disablesAnimations = true })
+                    renderer.scale = 2
+                    let url = URL(fileURLWithPath: folder).appendingPathComponent("shelf-\(name)-\(query.isEmpty ? "closed" : "open").png")
+                    if let image = renderer.cgImage { try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url) }
+                    check(FileManager.default.fileExists(atPath: url.path), "\(url.lastPathComponent) drawn")
+                }
+            }
+            shelf.search("")
+        }
 
         // Only read: the real folders.
         let real = Shelf.folders(screenshots: Shelf.screenshotFolder(), saved: true, home: FileManager.default.homeDirectoryForCurrentUser)

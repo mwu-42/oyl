@@ -37,6 +37,9 @@ final class DockController {
         host.sizingOptions = []
         panel.contentView = host
         model.toggleShelf = { [weak self] in self?.toggleShelf() }
+        model.keyboard = { [weak self] taking in
+            if taking { self?.panel.makeKey() } else { self?.giveBackKeyboard() }
+        }
         ShelfDrag.shared.moved = { [weak self] point in self?.shelfDragMoved(to: point) }
         ShelfDrag.shared.ended = { [weak self] point in self?.shelfDragEnded(at: point) }
         ShelfDrag.shared.isOnShelf = { [weak self] point in
@@ -591,6 +594,8 @@ final class DockModel: ObservableObject {
     /// When it was last let go.
     private(set) var letGo: Date?
     var toggleShelf: () -> Void = {}
+    /// The keyboard taken for the shelf's search (true), or given back.
+    var keyboard: (Bool) -> Void = { _ in }
 
     var cardWidth: CGFloat { min(560, screenWidth - 80) }
 }
@@ -685,7 +690,7 @@ struct DockView: View {
             VStack(spacing: DockLayout.cardGap) {
                 Spacer(minLength: 0)
                 if model.isOpen, model.shelving {
-                    ShelfCard(shelf: shelf, width: model.cardWidth, hold: { [model] in model.isHeld = $0 })
+                    ShelfCard(shelf: shelf, width: model.cardWidth, hold: { [model] in model.isHeld = $0 }, keyboard: { [model] in model.keyboard($0) })
                         .transition(Self.bloom(midnight: midnight, from: anchor(in: layout)))
                         // Looking at its folders asks to the first time (see `Shelf`).
                         .onAppear { shelf.watch() }
