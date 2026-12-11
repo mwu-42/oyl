@@ -443,6 +443,13 @@ final class DockController {
         giveBackKeyboard()
     }
 
+    /// What / does now (see `KeyTap`): with the shelf up and its search not being typed in (the
+    /// keyboard's elsewhere), opens the search.
+    var slash: (() -> Void)? {
+        guard model.isOpen, model.isShelving, !panel.isKeyWindow else { return nil }
+        return { [weak self] in self?.state.shelf.callSearch() }
+    }
+
     /// Typed into (the shelf's search), it's had the keyboard: back to the app you were using, as
     /// ordering out drops it.
     private func giveBackKeyboard() {

@@ -17,6 +17,8 @@ import ApplicationServices
 ///
 /// Control-Option-P for picture in picture: the window in front into it, or put away (see
 /// `PictureInPicture`); only taken when there's one to do it to.
+///
+/// / for the shelf's search, while the shelf's up and its search isn't being typed in.
 @MainActor
 final class KeyTap {
     nonisolated static let left: Int64 = 123
@@ -29,16 +31,19 @@ final class KeyTap {
     private let emoji: @MainActor () -> Bool
     /// Picture in picture for the window in front, saying whether it was.
     private let pictureInPicture: @MainActor () -> Bool
+    /// What / does now, if it's taken: opens the shelf's search.
+    private let shelfSearch: @MainActor () -> (@MainActor () -> Void)?
     private var tap: CFMachPort?
     private var retrying: Timer?
     /// The key whose press was taken, so its letting go is too.
     private var taken: Int64?
 
     init(skip: @escaping @MainActor (_ forward: Bool) -> Bool, emoji: @escaping @MainActor () -> Bool,
-         pictureInPicture: @escaping @MainActor () -> Bool) {
+         pictureInPicture: @escaping @MainActor () -> Bool, shelfSearch: @escaping @MainActor () -> (@MainActor () -> Void)?) {
         self.skip = skip
         self.emoji = emoji
         self.pictureInPicture = pictureInPicture
+        self.shelfSearch = shelfSearch
         install()
         // Until Accessibility's allowed (and not once it's in, for it's never taken out).
         if tap == nil {
@@ -132,6 +137,11 @@ final class KeyTap {
                       Self.isPictureInPictureKey(NSEvent(cgEvent: event)?.charactersIgnoringModifiers, flags: event.flags),
                       pictureInPicture() {
                 taken = code
+                return nil
+            } else if event.flags.intersection(Self.modifiers).isEmpty, let open = shelfSearch(),
+                      NSEvent(cgEvent: event)?.charactersIgnoringModifiers == "/" {
+                taken = code
+                open()
                 return nil
             }
         default:

@@ -74,6 +74,8 @@ final class Shelf: ObservableObject {
     @Published private(set) var query = ""
     private var found: [Item]?
     private var searching: DispatchWorkItem?
+    /// Its search asked for, by / (see `KeyTap`): the card opens it.
+    @Published private(set) var searchCalls = 0
     /// What's on it while it isn't searching.
     private var regular: [Item] = []
 
@@ -510,6 +512,8 @@ final class Shelf: ObservableObject {
         searching = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
     }
+
+    func callSearch() { searchCalls += 1 }
 
     nonisolated static func words(_ text: String) -> [String] { text.split(whereSeparator: \.isWhitespace).map(String.init) }
 

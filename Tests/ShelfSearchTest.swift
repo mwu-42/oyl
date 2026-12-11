@@ -40,6 +40,11 @@ enum ShelfSearchTest {
         let withShown = Shelf.search(["receipt"], spotlight: [], in: folders, labels: [:], shown: [claude])
         check(withShown.first?.kind == .claude && withShown.count == 2, "what's on it too, as it is: \(withShown.map(\.url.lastPathComponent))")
         check(Shelf.spotlight("anything", in: []).isEmpty, "Spotlight never asked everywhere")
+        // / as the key tap reads it (US layout's / key; no event's posted).
+        let slash = CGEvent(keyboardEventSource: nil, virtualKey: 44, keyDown: true)
+        check(slash.flatMap { NSEvent(cgEvent: $0)?.charactersIgnoringModifiers } == "/" && slash.map { $0.flags.intersection(KeyTap.modifiers).isEmpty } == true,
+              "/ read as itself, with nothing held")
+        check(Shelf.Item.Origin.claude.name == "claude", "claude in lower case on the legend")
 
         // The card's top: the search closed, and open with something typed, in both looks.
         if let folder {

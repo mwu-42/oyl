@@ -1109,7 +1109,7 @@ final class NotchController {
             self?.cameraTaps?.interrupt()
             guard let self, !self.state.isOff, Feature.pictureInPicture.isOn else { return false }
             return self.pictureInPicture?.toggleFront() ?? false
-        })
+        }, shelfSearch: { [weak self] in self?.dock?.slash })
         state.$showsCountdowns
             .sink { [weak self] shows in
                 MainActor.assumeIsolated { self?.walkers.showsCountdowns = shows }

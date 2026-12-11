@@ -134,6 +134,7 @@ struct ShelfCard: View {
         .onChange(of: typing) { _, now in
             if !now, shelf.query.isEmpty { searching.value = false }
         }
+        .onChange(of: shelf.searchCalls) { openSearch() }
     }
 
     private func openSearch() {
@@ -187,7 +188,7 @@ struct ShelfCard: View {
                 Image(systemName: "tray")
                     .notchSymbol(size: 18, weight: .regular)
                     .foregroundStyle(.white.opacity(0.3))
-                Text("screenshots, what you download or save, and what Claude makes show up here")
+                Text("screenshots, what you download or save, and what claude makes show up here")
                     .notchFont(size: 11)
                     .foregroundStyle(.white.opacity(0.5))
             }
@@ -641,7 +642,7 @@ extension Shelf.Item.Origin {
     var name: String {
         switch self {
         case .download: return "downloads"
-        case .claude: return "Claude"
+        case .claude: return "claude"
         case .screenshot: return "screenshots"
         }
     }
