@@ -57,6 +57,7 @@ enum MissionGroupsTest {
         let strip = MissionName.strip(named)
         check(strip.map { s in named.allSatisfy { s.contains($0.bar) } && s.minX < named[0].bar.minX && s.maxX > named[1].bar.maxX } == true
               && MissionName.strip([]) == nil, "one long bar under them all, a little past either end")
+        check(strip.map { $0.minY > frames.map(\.maxY).max()! } == true, "the long bar starts under the pictures, not over their edge")
 
         // Desktops combined into one fullscreen Space: their group done away with, if it took them all.
         let display: [String: Any] = ["Spaces": [

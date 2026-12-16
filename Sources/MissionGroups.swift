@@ -84,20 +84,23 @@ struct MissionName: Identifiable, Equatable {
 
     /// How tall the bar under an opened-out desktop is, from just under its picture: room for
     /// macOS's name there and a little over.
-    static let barHeight: CGFloat = 22
+    static let barHeight: CGFloat = 20
+    /// The gap between a picture and its bar, so the grey doesn't cut into the picture's edge.
+    static let barGap: CGFloat = 3
 
     /// The one long bar under the row's names: theirs end to end, 16 points past either end and a
-    /// few over and under, so all of macOS's names under it are covered (nil, with none).
+    /// few under (not over: that's the pictures), so all of macOS's names under it are covered
+    /// (nil, with none).
     static func strip(_ names: [MissionName]) -> CGRect? {
         guard let first = names.first else { return nil }
         let all = names.dropFirst().reduce(first.bar) { $0.union($1.bar) }
-        return all.insetBy(dx: -16, dy: -3)
+        return CGRect(x: all.minX - 16, y: all.minY, width: all.width + 32, height: all.height + 3)
     }
 
     /// Where Oyl's name goes: over the shut row's name, or under the picture, where macOS's is.
     var bar: CGRect {
         isShut ? frame.insetBy(dx: -2, dy: 0).union(CGRect(x: frame.midX - 1, y: frame.midY - 10, width: 2, height: 20))
-            : CGRect(x: frame.minX, y: frame.maxY + 1, width: frame.width, height: Self.barHeight)
+            : CGRect(x: frame.minX, y: frame.maxY + Self.barGap, width: frame.width, height: Self.barHeight)
     }
 
     /// Those of `named` (each desktop's given name, in the row's order, nil for none) along `frames`.
@@ -256,7 +259,7 @@ final class MissionGroups {
         guard let pressedAt, hypot(point.x - pressedAt.x, point.y - pressedAt.y) < 5 else { return false }
         guard let bottom = row.map(\.maxY).max() else { return true }
         // A desktop, or its name under it (which goes there too).
-        let onOne = row.contains { $0.contains(point) || CGRect(x: $0.minX, y: $0.maxY, width: $0.width, height: MissionName.barHeight + 2).contains(point) }
+        let onOne = row.contains { $0.contains(point) || CGRect(x: $0.minX, y: $0.maxY, width: $0.width, height: MissionName.barGap + MissionName.barHeight).contains(point) }
         return point.y > bottom + 30 || onOne
     }
 
@@ -550,7 +553,7 @@ struct MissionMarksView: View {
     @ObservedObject var model: MissionMarksModel
 
     /// With names under the opened-out row, the groups' marks go under them.
-    private var below: CGFloat { model.names.contains { !$0.isShut } ? MissionName.barHeight + 2 : 0 }
+    private var below: CGFloat { model.names.contains { !$0.isShut } ? MissionName.barGap + MissionName.barHeight + 1 : 0 }
 
     var body: some View {
         let midnight = model.theme == .midnight
@@ -635,7 +638,7 @@ private struct MissionNameView: View {
         }
         .padding(.horizontal, 6)
         // Opened out, macOS's name sits a little under the bar's middle: Oyl's on its line.
-        .padding(.top, name.isShut ? 0 : 8)
+        .padding(.top, name.isShut ? 0 : 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Self.ground)
     }
