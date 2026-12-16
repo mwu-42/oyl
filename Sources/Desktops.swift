@@ -960,27 +960,6 @@ final class DesktopsModel: ObservableObject {
         }
     }
 
-    /// What letting go would do, said under the list while dragging; what a shift-click would
-    /// group, once one's been shift-clicked; and how to group, before there are any groups.
-    var dropHint: String? {
-        func named(_ id: String) -> String { groups.first { $0.id == id }?.name ?? "the group" }
-        guard let dragging else {
-            if anchor != nil {
-                let count = spannedDesks.count
-                return count > 1 ? "shift-click to group these \(count)" : "shift-click another to group everything between"
-            }
-            return groups.isEmpty || !desks.contains(where: { $0.group != nil }) ? "drag one onto another, or shift-click two, to group them" : nil
-        }
-        switch dropping {
-        case .with(_, let other)?: return "let go to group it with “\(desks.first { $0.id == other }?.name ?? "that one")”"
-        case .into(_, let group)?: return "let go to put it in “\(named(group))”"
-        case .out?:
-            let from = desks.first { $0.id == dragging }?.group.map(named) ?? "its group"
-            return "let go to take it out of “\(from)”"
-        default: return desks.first(where: { $0.id == dragging })?.group == nil ? "onto another to group them" : "off the list to take it out"
-        }
-    }
-
     // MARK: Shift-clicking
 
     /// The lines from `from` to `to`, either way round, in the list's order.
@@ -1161,7 +1140,6 @@ private struct PlainDesks: View {
     private var card: some View {
         VStack(alignment: .leading, spacing: 4) {
             DesktopsRows(model: model)
-            DesksHint(model: model)
         }
         .padding(6)
         .frame(width: Self.width, alignment: .leading)
@@ -1195,9 +1173,6 @@ private struct MidnightDesks: View {
                     .padding(.bottom, 6)
             }
             DesktopsRows(model: model)
-            DesksHint(model: model)
-                .opacity(shown)
-                .animation(model.settle(delay: 0.2), value: model.progress)
         }
         .frame(width: 470, alignment: .leading)
         // A desktop's sound being picked: off to its right, under the sky.
@@ -1322,31 +1297,6 @@ struct DesksClock: View {
         .fixedSize()
         .shadow(color: Midnight.moonlight.opacity(0.22), radius: 12)
         .frame(height: Self.midnightHeight, alignment: .leading)
-        .allowsHitTesting(false)
-    }
-}
-
-/// Under the list: how to group them, before there are any groups; while one's dragged, what
-/// letting go would do.
-private struct DesksHint: View {
-    @ObservedObject var model: DesktopsModel
-    @Environment(\.notchTheme) private var theme
-
-    var body: some View {
-        let midnight = theme == .midnight, dragging = model.dragging != nil, said = model.dropHint != nil
-        ZStack(alignment: .leading) {
-            if let hint = model.dropHint {
-                Text(hint)
-                    .font(midnight ? Midnight.italic(12.5) : .system(size: 10.5))
-                    .foregroundStyle(midnight ? Midnight.silver.opacity(dragging ? 0.72 : 0.42) : .white.opacity(dragging ? 0.6 : 0.34))
-                    .lineLimit(1)
-                    .id(hint)
-                    .transition(midnight ? .modifier(active: FoldDrift(amount: 1), identity: FoldDrift(amount: 0)) : .opacity)
-            }
-        }
-        .frame(height: said ? (midnight ? 20 : 16) : 0, alignment: .leading)
-        .padding(.leading, midnight ? 44 : 10)
-        .animation(midnight ? .timingCurve(0.45, 0, 0.25, 1, duration: 0.35) : .easeOut(duration: 0.15), value: model.dropHint)
         .allowsHitTesting(false)
     }
 }
@@ -1743,7 +1693,7 @@ private struct DeskRow: View {
                 model.pick(desk)
             }
         }, says: { app in
-            model.optionHeld && app.quittable ? "option-click: " + DesktopsModel.quitSays(app.name, desktops: model.desktops(with: app.id)) : app.name
+            model.optionHeld && app.quittable ? DesktopsModel.quitSays(app.name, desktops: model.desktops(with: app.id)) : app.name
         })
         .offset(x: midnight && lit ? 4 : 0)
     }

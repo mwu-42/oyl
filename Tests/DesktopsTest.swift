@@ -99,17 +99,14 @@ enum DesktopsTest {
         check(!model.groups[0].folded && ids(model.items).contains("s4"), "opened out again")
         check(model.rowHeight == model.rowHeight(for: model.items.count), "rows sized for the lines there are")
 
-        let loose = DesktopsModel()
-        loose.desks = [desk(1), desk(2)]
-        check(loose.dropHint == "drag one onto another, or shift-click two, to group them", "before there are groups: how to group them")
         model.dragging = "s1"
         model.dragAt = at(4)
-        check(model.dropTarget == "s3" && model.dropHint == "let go to group it with “desktop 3”", "dragging over one: it's lit, and said")
+        check(model.dropTarget == "s3", "dragging over one: it's lit")
         model.dragAt = at(1)
-        check(model.dropTarget == "group:school" && model.dropHint == "let go to put it in “school”", "over a heading")
+        check(model.dropTarget == "group:school", "over a heading")
         model.dragging = "s2"
         model.dragAt = at(30)
-        check(model.dropTarget == nil && model.dropHint == "let go to take it out of “school”", "off the list, from a group")
+        check(model.dropTarget == nil, "off the list, from a group")
         model.dragAt = CGPoint(x: 100, y: 4 * height + 2)
         check(model.dropGap == 4 && model.dropping == .out(desk: "s2"), "between lines: the gap's line drawn, and out")
         model.dragAt = CGPoint(x: 100, y: 30 * height)
@@ -117,7 +114,6 @@ enum DesktopsTest {
         model.regroup = { regrouped = $0 }
         model.drop()
         check(regrouped == .out(desk: "s2") && model.dragging == nil && model.dragAt == nil, "let go: done, and dragging no more")
-        check(model.dropHint == nil, "with groups, and nothing dragged: nothing said")
 
         var groupNamed: (String, String)?
         model.renamedGroup = { groupNamed = ($0, $1) }
@@ -145,10 +141,10 @@ enum DesktopsTest {
         shifting.regroup = { gathered = $0 }
         shifting.shiftClicked("s1")
         check(shifting.anchor == "s1" && shifting.selected == "s1" && gathered == nil, "the first shift-click marks where it begins")
-        check(shifting.spanned == ["s1"] && shifting.dropHint == "shift-click another to group everything between", "lit, and said what's next")
+        check(shifting.spanned == ["s1"], "lit")
         shifting.hovered = "s3"
-        check(shifting.spanned == ["s1", "group:school", "s2", "s4", "s3"] && shifting.dropHint == "shift-click to group these 4",
-              "pointing at another: what'd be grouped lit, and counted")
+        check(shifting.spanned == ["s1", "group:school", "s2", "s4", "s3"],
+              "pointing at another: what'd be grouped lit")
         shifting.shiftClicked("s3")
         check(gathered == .gather(desks: ["s1", "s2", "s4", "s3"]) && shifting.anchor == nil, "the next makes a group of them all")
         gathered = nil
