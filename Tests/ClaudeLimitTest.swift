@@ -113,6 +113,21 @@ enum ClaudeLimitTest {
         """, now: now)
         check(idleWeek?.going == false && idleWeek?.week?.percent == 95, "none going, and the week's still read")
         check(read?.going == true, "with a session line: going")
+        // What Claude Code kept in .claude.json, read when /usage doesn't say (offline).
+        let kept = Data(#"""
+        {"oauthAccount": {"x": 1}, "cachedUsageUtilization": {"fetchedAtMs": 1797930092778, "utilization": {
+          "five_hour": {"utilization": 41, "utilization_precise": 40.6, "resets_at": "2026-12-22T13:50:00+00:00"},
+          "seven_day": {"utilization": 60, "resets_at": "2026-12-23T21:00:00+00:00"}, "limits": []}}}
+        """#.utf8)
+        let fetched = Date(timeIntervalSince1970: 1797930092.778)
+        let keptRead = ClaudeLimit.cached(kept, now: fetched)
+        check(keptRead?.percent == 41 && keptRead?.going == true && keptRead?.at == fetched
+              && keptRead?.resets == Date(timeIntervalSince1970: 1797947400), "kept: the window's figure, its reset, and when it was fetched")
+        check(keptRead?.week?.percent == 60, "kept: the week's too")
+        let keptLater = ClaudeLimit.cached(kept, now: fetched.addingTimeInterval(6 * 3600))
+        check(keptLater?.going == false && keptLater?.percent == 0, "kept, but past its reset: none going")
+        check(ClaudeLimit.cached(Data(#"{"oauthAccount": {}}"#.utf8)) == nil && ClaudeLimit.cached(Data("not json".utf8)) == nil,
+              "nothing kept, or not json: nothing")
         if let read {
             check(ClaudeLimit.describe(read).hasPrefix("87% of Claude's 5-hour window used · resets "), "said on the notch's hint: \(ClaudeLimit.describe(read))")
         }

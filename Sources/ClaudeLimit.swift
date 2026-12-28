@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import Network
 import os
 
 /// How much of Claude's 5-hour limit window is used, for the usage page: Claude Code's own
@@ -8,7 +9,9 @@ import os
 /// Nov 23 at 11:09pm"), for each of your accounts (see `ClaudeAccount`), one after another. Read
 /// again soon after an agent's done, when the Mac wakes, and as a window resets; not while Oyl's
 /// resting. Should what an account's comes back ever stop being a usage report, it's asked only
-/// once an hour (in case `/usage` ever became a prompt, which would spend some).
+/// once an hour (in case `/usage` ever became a prompt, which would spend some). When it doesn't
+/// say (offline, say), the last reading Claude Code kept is shown (see `cached`), and it's asked
+/// again as soon as the Mac's back online.
 @MainActor
 final class ClaudeLimit: ObservableObject {
     static let shared = ClaudeLimit()
@@ -73,6 +76,9 @@ final class ClaudeLimit: ObservableObject {
     private var askedEach: [String: Date] = [:]
     private var observers: [Any] = []
     private var following: AnyCancellable?
+    /// Back online: asked again at once, not after the hour (what didn't say was likely just offline).
+    private let network = NWPathMonitor()
+    private var online = true
     private static let log = Logger(subsystem: "local.nott", category: "claude-limit")
 
     func start() {
@@ -82,6 +88,19 @@ final class ClaudeLimit: ObservableObject {
                 MainActor.assumeIsolated { self?.schedule(in: 5) }
             },
         ]
+        network.pathUpdateHandler = { [weak self] path in
+            let up = path.status == .satisfied
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, up != self.online else { return }
+                    self.online = up
+                    guard up else { return }
+                    self.misread = [:]
+                    self.schedule(in: 3)
+                }
+            }
+        }
+        network.start(queue: .global(qos: .utility))
         following = Features.shared.changed
             .filter { $0.0 == .claudeLimit || $0.0 == .claudeLimitBar }
             .sink { [weak self] _ in
@@ -165,8 +184,12 @@ final class ClaudeLimit: ObservableObject {
 
     private struct Asked {
         let account: ClaudeAccount
+        /// What /usage said, if it was asked and said.
         let read: Reading?
         let answered: Bool
+        let asked: Bool
+        /// The last reading Claude Code kept, for when /usage didn't say.
+        let kept: Reading?
     }
 
     /// Whether the account with this `id` is left till the hour's up (it's twice not said).
@@ -182,12 +205,15 @@ final class ClaudeLimit: ObservableObject {
         let misread = self.misread, askedEach = self.askedEach
         DispatchQueue.global(qos: .utility).async {
             let accounts = ClaudeAccount.all()
-            let results = accounts.compactMap { account -> Asked? in
-                guard !Self.isBackedOff(misread: misread[account.id] ?? 0, asked: askedEach[account.id], now: now) else { return nil }
+            let results = accounts.map { account -> Asked in
+                // Left till the hour's up: just what Claude Code kept (no network, nothing run).
+                guard !Self.isBackedOff(misread: misread[account.id] ?? 0, asked: askedEach[account.id], now: now) else {
+                    return Asked(account: account, read: nil, answered: false, asked: false, kept: Self.cached(account))
+                }
                 let result = ClaudeCode.run("/usage", account: account, patience: 30)
                 let read: Reading? = if case .success(let output) = result, output.status == 0 { Self.parse(output.said) } else { nil }
                 let answered = if case .success(let output) = result { output.status == 0 } else { false }
-                return Asked(account: account, read: read, answered: answered)
+                return Asked(account: account, read: read, answered: answered, asked: true, kept: read == nil ? Self.cached(account) : nil)
             }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self.asked(accounts, results, at: now) }
@@ -201,7 +227,7 @@ final class ClaudeLimit: ObservableObject {
         let now = Date()
         for result in results {
             let account = result.account
-            askedEach[account.id] = asked
+            if result.asked { askedEach[account.id] = asked }
             if let read = result.read {
                 misread[account.id] = 0
                 Self.log.info("Claude's 5-hour window (\(account.name, privacy: .public)): \(read.percent)% used")
@@ -209,12 +235,12 @@ final class ClaudeLimit: ObservableObject {
             } else if result.answered {
                 // Answered, but not with a usage report (no window going, or something else entirely).
                 misread[account.id, default: 0] += 1
-                if readings[account.id]?.isCurrent(at: now) != true { set(nil, for: account) }
                 if misread[account.id] == 2 {
                     Self.log.notice("Claude Code's /usage didn't say how much of \(account.name, privacy: .public)'s window is used: asking hourly")
                 }
-            } else if readings[account.id]?.isCurrent(at: now) != true {
-                set(nil, for: account)
+                keep(result.kept, for: account, at: now)
+            } else {
+                keep(result.kept, for: account, at: now)
             }
         }
         let resting = accounts.allSatisfy { Self.isBackedOff(misread: misread[$0.id] ?? 0, asked: askedEach[$0.id], now: now) }
@@ -235,9 +261,49 @@ final class ClaudeLimit: ObservableObject {
         for id in readings.keys where !ids.contains(id) { readings[id] = nil }
     }
 
+    /// /usage didn't say: the fresher of what's shown (while it's current) and what Claude Code kept;
+    /// nothing, with neither.
+    private func keep(_ kept: Reading?, for account: ClaudeAccount, at now: Date) {
+        let shown = readings[account.id].flatMap { $0.isCurrent(at: now) ? $0 : nil }
+        set([shown, kept].compactMap { $0 }.max { $0.at < $1.at }, for: account)
+    }
+
     private func set(_ read: Reading?, for account: ClaudeAccount) {
         if readings[account.id] != read { readings[account.id] = read }
         if account.isDefault, read != reading { reading = read }
+    }
+
+    // MARK: What Claude Code kept
+
+    /// The last reading Claude Code kept for `account`, in its `.claude.json`.
+    nonisolated static func cached(_ account: ClaudeAccount, home: URL = FileManager.default.homeDirectoryForCurrentUser,
+                                   now: Date = Date()) -> Reading? {
+        let file = (account.folder ?? home).appendingPathComponent(".claude.json")
+        return (try? Data(contentsOf: file)).flatMap { cached($0, now: now) }
+    }
+
+    /// Claude Code keeps what Anthropic last said of the plan's usage (`cachedUsageUtilization`) each
+    /// time it asks (`/usage`, and its sessions as they run): the 5-hour window's (`five_hour`) and
+    /// the week's (`seven_day`, a personal plan's), each with when it resets; `at` is when it was
+    /// fetched. A window past its reset reads as none going. Nil if it isn't there. Only those
+    /// fields are read (the file has the account's sign-in in it too).
+    /// shortcut: Claude Code's own field, not a promised one; if it's renamed this finds nothing and
+    /// only /usage is read, as before.
+    nonisolated static func cached(_ json: Data, now: Date = Date()) -> Reading? {
+        guard let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
+              let cache = object["cachedUsageUtilization"] as? [String: Any],
+              let fetched = (cache["fetchedAtMs"] as? NSNumber)?.doubleValue,
+              let usage = cache["utilization"] as? [String: Any] else { return nil }
+        func limit(_ key: String) -> (percent: Int, resets: Date?)? {
+            guard let entry = usage[key] as? [String: Any], let percent = (entry["utilization"] as? NSNumber)?.intValue else { return nil }
+            return (percent, (entry["resets_at"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) })
+        }
+        let at = Date(timeIntervalSince1970: fetched / 1000)
+        let week = limit("seven_day").map { Reading.Week(percent: $0.percent, resets: $0.resets) }
+        guard let session = limit("five_hour"), let resets = session.resets, resets > now else {
+            return Reading(percent: 0, resets: nil, at: at, week: week, going: false)
+        }
+        return Reading(percent: session.percent, resets: resets, at: at, week: week)
     }
 
     // MARK: Reading what it says
