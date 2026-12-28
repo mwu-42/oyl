@@ -6,7 +6,9 @@ import os
 // a second touch there within a double-click's time that slides up or down, each step a sixteenth
 // (as the brightness keys step) and a tick of the trackpad under the finger; a bump at either end.
 // Read off the trackpad's fingers (see `Trackpads`), as Brink reads its edges; while it slides the
-// pointer's held where it was. Off, it doesn't read anything.
+// pointer's held where it was. Off, it doesn't read anything. The first step turns off macOS's
+// "adjust keyboard brightness in low light": while it's on, the light sensor overrides any level set
+// (in a lit room, it holds the light at 0), as keep-awake found (see `Awake.darkenKeyboard`).
 
 /// One finger's tap on the right edge, then a second touch there sliding up or down: steps of it.
 /// Fed each of the trackpad's frames (how many fingers, where one is), as `SwipeRecognizer` is.
@@ -243,6 +245,11 @@ final class TrackpadEdges {
                 let next = Self.next(level, count)
                 if next != level {
                     self.level = next
+                    // Left off after: on again, it'd pull the light straight back to the room's level.
+                    if KeyboardLight.isAuto == true {
+                        KeyboardLight.isAuto = false
+                        Self.log.notice("The right edge slid: the keyboard's light taken off auto, so the level set stays")
+                    }
                     KeyboardLight.brightness = Float(next) / Float(Self.levels)
                     pinned = false
                     Haptics.perform(.levelChange)

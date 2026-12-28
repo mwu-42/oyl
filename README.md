@@ -320,7 +320,7 @@ A held screenshot, or a shelf tile double-clicked, opens in Quick Look, shown by
 | Right ⌥ held | Straight to the Claude that last finished or began waiting for you, with no slide through the desktops between |
 | ⌃⌥ tapped together | The camera on for 3 s, anywhere; twice, on until twice again |
 | Four fingers up / down | The desktops list / put it away |
-| Tap the trackpad's right edge, then touch it again and slide up / down | The keyboard's light, a sixteenth a step, with a tick of the trackpad each step and a bump at either end; the pointer stays put while it slides |
+| Tap the trackpad's right edge, then touch it again and slide up / down | The keyboard's light, a sixteenth a step, with a tick of the trackpad each step and a bump at either end; the pointer stays put while it slides. The first slide turns off macOS's "adjust keyboard brightness in low light" (System Settings › Keyboard), which would otherwise pull the light back to the room's level |
 
 Each can be turned off in Settings › Keys. The taps and keys need Accessibility.
 

@@ -281,7 +281,7 @@ struct SettingsPage: View {
                 feature(.themeSound, "⌃ ⌃ held: its sound", "as the look swaps: moonrise into Midnight Oyl, daybreak back, both rising (and a tap of the trackpad, with haptics on)"),
                 feature(.songKeys, "⌃⌥← → songs", "the song before, or the next, from any app"),
                 feature(.emojiKey, "⌘. emoji", "the emoji picker, from any app, as on Windows"),
-                feature(.trackpadEdges, "right edge: keyboard light", "a tap on the trackpad's right edge, then a second touch there sliding up or down: the keyboard's light, a step at a time, with a tick under your finger each step (the pointer stays put)"),
+                feature(.trackpadEdges, "right edge: keyboard light", "a tap on the trackpad's right edge, then a second touch there sliding up or down: the keyboard's light, a step at a time, with a tick under your finger each step (the pointer stays put). the first slide turns off macOS's “adjust keyboard brightness in low light”, so the level you pick stays"),
                 feature(.optionLatest, "right ⌥ held: latest Claude", "the right option key held a moment on its own: straight to the Claude that last finished, or began waiting for you, with no slide through the desktops between"),
             ]
             let windows = [
