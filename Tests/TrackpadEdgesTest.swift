@@ -51,13 +51,11 @@ enum TrackpadEdgesTest {
         let twoAfter = feed(tapped() + [(1, 0.95, 0.5, 0.3), (2, 0.9, 0.5, 0.35), (0, 0, 0, 0.4), (1, 0.95, 0.4, 0.45), (1, 0.95, 0.6, 0.5)])
         check(twoAfter.events == [.began, .step(2)], "and after they're up, a slide needs its tap again: \(twoAfter.events)")
 
-        let dropped = feed(tapped() + [(1, 0.95, 0.5, 0.3), (0, 0, 0, 0.32), (1, 0.95, 0.52, 0.36), (1, 0.95, 0.62, 0.4)])
-        check(dropped.events == [.began, .step(2), .step(2)] && dropped.slide.isSliding,
-              "a finger lost for a frame: the slide goes on, from where it came back: \(dropped.events)")
-        let gone = feed(tapped() + [(1, 0.95, 0.5, 0.3), (0, 0, 0, 0.32), (1, 0.95, 0.52, 0.6), (1, 0.95, 0.7, 0.65)])
-        check(gone.events == [.began, .step(2)] && !gone.slide.isSliding, "lost longer than its grace: over: \(gone.events)")
-        let lifted = feed(tapped() + [(1, 0.95, 0.5, 0.3), (0, 0, 0, 0.32), (0, 0, 0, 0.6)])
-        check(!lifted.slide.isSliding, "lifted, and frames go on with none: over")
+        let lifted = feed(tapped() + [(1, 0.95, 0.5, 0.3), (0, 0, 0, 0.32)])
+        check(lifted.events == [.began, .step(2)] && !lifted.slide.isSliding, "let go: over that very frame")
+        let after = feed(tapped() + [(1, 0.95, 0.5, 0.3), (0, 0, 0, 0.32), (1, 0.95, 0.52, 0.34), (1, 0.95, 0.7, 0.38)])
+        check(after.events == [.began, .step(2)] && !after.slide.isSliding,
+              "down again at once and moving: not the slide going on, nothing: \(after.events)")
 
         check(TrackpadEdges.next(15, 3) == 16 && TrackpadEdges.next(1, -4) == 0 && TrackpadEdges.next(8, 2) == 10,
               "the light's steps kept to its range")

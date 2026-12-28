@@ -29,9 +29,6 @@ struct EdgeSlide {
     static let startMove = 0.02
     /// Up or down this far for each step: the sixteen of them in about three-quarters of its height.
     static let step = 0.045
-    /// A finger lost for a frame or two mid-slide (trackpads drop one now and then): its slide waits
-    /// this long for it to come back.
-    static let grace = 0.18
 
     /// How long after the tap's done the second touch can come (the double-click time).
     let gap: Double
@@ -46,8 +43,8 @@ struct EdgeSlide {
         case tapped(at: Double)
         /// The second down on the edge: a slide, once it moves up or down.
         case second(x: Double, y: Double)
-        /// Sliding: where the last step was; when the finger went missing, if it has.
-        case sliding(last: Double, lost: Double?)
+        /// Sliding: where the last step was. Over the moment the finger's up.
+        case sliding(last: Double)
         /// Not one of these: till every finger's off.
         case spent
     }
@@ -88,24 +85,16 @@ struct EdgeSlide {
                     phase = .spent
                     return []
                 }
-                phase = .sliding(last: y0, lost: nil)
+                phase = .sliding(last: y0)
                 return [.began] + steps(from: y0, to: y)
             } else if abs(x - x0) >= Self.startMove {
                 phase = .spent
             }
-        case .sliding(let last, let lost):
+        case .sliding(let last):
             if touching == 0 {
-                if let lost, time - lost > Self.grace {
-                    phase = .idle
-                } else if lost == nil {
-                    phase = .sliding(last: last, lost: time)
-                }
+                phase = .idle
             } else if touching > 1 {
                 phase = .spent
-            } else if let lost {
-                guard time - lost <= Self.grace else { return begin(touching: touching, x: x, y: y, at: time) }
-                // Back: on from where it is now, so it doesn't jump.
-                phase = .sliding(last: y, lost: nil)
             } else {
                 return steps(from: last, to: y)
             }
@@ -127,20 +116,22 @@ struct EdgeSlide {
     /// The whole steps from `last` to `y`, and where the last of them is now.
     private mutating func steps(from last: Double, to y: Double) -> [Event] {
         let count = Int(((y - last) / Self.step).rounded(.towardZero))
-        phase = .sliding(last: last + Double(count) * Self.step, lost: nil)
+        phase = .sliding(last: last + Double(count) * Self.step)
         return count == 0 ? [] : [.step(count)]
     }
 }
 
 /// The pointer held still while the edge slides: an event tap that warps it back where it was as each
 /// move comes, and doesn't pass the move on. On only while it's held (from its own thread, so a busy
-/// main thread never lets it slip), a moment more with each frame of the slide; needs Oyl allowed in
-/// Accessibility (without it the light still changes, and the pointer just moves too).
+/// main thread never lets it slip): let go the frame the finger's up (and, should that frame never
+/// come, a moment after the last of the slide's); needs Oyl allowed in Accessibility (without it the
+/// light still changes, and the pointer just moves too).
 final class EdgeHold: @unchecked Sendable {
     static let shared = EdgeHold()
 
-    /// How long it's held after the last frame of the slide (the finger's up by then).
-    static let lingers = 0.25
+    /// How long it's held past the last frame of the slide, should the frame it's up in never come
+    /// (they come every 10 ms or so while a finger's down).
+    static let lingers = 0.1
 
     private let lock = NSLock()
     private var tap: CFMachPort?
@@ -158,6 +149,17 @@ final class EdgeHold: @unchecked Sendable {
             return self.tap
         }
         if let tap, !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
+    }
+
+    /// Let go at once (the finger's up), if it was held.
+    func release() {
+        let tap = lock.withLock { () -> CFMachPort? in
+            guard point != nil else { return nil }
+            point = nil
+            until = 0
+            return self.tap
+        }
+        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
     }
 
     /// Made the first time it's wanted (once Oyl's allowed in Accessibility).
@@ -196,6 +198,9 @@ final class EdgeHold: @unchecked Sendable {
             return Unmanaged.passUnretained(event)
         }
         CGWarpMouseCursorPosition(point)
+        // A warp holds the pointer still for a quarter second after; this lets it go again at once,
+        // so it moves the moment the slide's over.
+        CGAssociateMouseAndMouseCursorPosition(1)
         return nil
     }
 }
@@ -223,7 +228,7 @@ final class TrackpadEdges {
         if reading {
             EdgeHold.shared.install()
             Trackpads.shared.readEdges(gap: NSEvent.doubleClickInterval) { events, sliding in
-                if sliding { EdgeHold.shared.hold() }
+                if sliding { EdgeHold.shared.hold() } else { EdgeHold.shared.release() }
                 guard !events.isEmpty else { return }
                 DispatchQueue.main.async { MainActor.assumeIsolated { TrackpadEdges.shared.slid(events) } }
             }
