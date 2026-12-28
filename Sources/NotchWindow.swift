@@ -818,6 +818,8 @@ final class NotchController {
             .store(in: &cancellables)
         Features.shared.follow(.desktopsKey) { [weak self] _ in self?.followDesktops() }
             .store(in: &cancellables)
+        Features.shared.follow(.trackpadEdges) { on in TrackpadEdges.shared.isOn = on }
+            .store(in: &cancellables)
 
         let center = NotificationCenter.default
         center.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
@@ -1181,6 +1183,7 @@ final class NotchController {
         // Switched off (not just the lid shut, when a chime's still wanted): agents unwatched too.
         state.agents.isOff = state.isOff
         ClaudeLimit.shared.isResting = resting
+        TrackpadEdges.shared.isResting = resting
         desktops?.isResting = resting
         gestures.isSuspended = resting
         state.nowPlaying.resting = resting

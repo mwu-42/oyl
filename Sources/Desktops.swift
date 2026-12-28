@@ -109,9 +109,10 @@ struct SwipeRecognizer {
 
 /// The trackpads' fingers, read straight from them (Apple's private multitouch framework, as
 /// BetterTouchTool and MiddleClick read it, looked up at run time: if it's ever gone, there are
-/// just no swipes), for four-finger swipes up and down. Each frame, on the trackpad's own thread,
-/// only how many fingers are touching and where they are on average is looked at; only what
-/// comes of them is passed on, to the main thread.
+/// just no swipes), for four-finger swipes up and down and the right edge's slide (see
+/// `TrackpadEdges`). Each frame, on the trackpad's own thread, only how many fingers are touching
+/// and where they are on average is looked at; only what comes of them is passed on. Read while
+/// either wants it, and read afresh as the Mac wakes or a trackpad comes or goes.
 final class Trackpads: @unchecked Sendable {
     static let shared = Trackpads()
 
@@ -156,10 +157,32 @@ final class Trackpads: @unchecked Sendable {
     private var devices: [UnsafeMutableRawPointer] = []
     private var recognizer = SwipeRecognizer()
     private var three = SwipeRecognizer(fingers: 3)
+    private var edge = EdgeSlide()
+    /// Told of each frame's edge slide on the trackpad's own thread, and whether it's sliding (nil:
+    /// the edge isn't read).
+    private var edgeSlid: (@Sendable ([EdgeSlide.Event], Bool) -> Void)?
+
+    /// Who wants them read ("desktops", "edges"): read while anyone does.
+    @MainActor private var wanted: Set<String> = []
+    @MainActor private var observers: [Any] = []
+
+    @MainActor
+    func want(_ who: String, _ on: Bool) {
+        if on { wanted.insert(who) } else { wanted.remove(who) }
+        if wanted.isEmpty { stop() } else { start() }
+    }
+
+    /// The right edge read, telling `slid` (with `gap`, the double-click time); or not (nil).
+    func readEdges(gap: Double, _ slid: (@Sendable ([EdgeSlide.Event], Bool) -> Void)?) {
+        lock.withLock {
+            edge = EdgeSlide(gap: gap)
+            edgeSlid = slid
+        }
+    }
 
     /// Every trackpad read, from now (each one there is now; `restart` finds any since).
     @MainActor
-    func start() {
+    private func start() {
         guard Self.isAvailable, let createList = Self.createList, let register = Self.register, let startDevice = Self.startDevice else { return }
         let running = lock.withLock { !devices.isEmpty }
         guard !running, let array = createList()?.takeRetainedValue() else { return }
@@ -178,11 +201,20 @@ final class Trackpads: @unchecked Sendable {
             register(device, Self.frame)
             startDevice(device, 0)
         }
+        guard observers.isEmpty else { return }
+        observers = [
+            NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { Trackpads.shared.restart() }
+            },
+            NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { Trackpads.shared.restart() }
+            },
+        ]
     }
 
     /// No longer read.
     @MainActor
-    func stop() {
+    private func stop() {
         let (stopping, kept) = lock.withLock { () -> ([UnsafeMutableRawPointer], CFArray?) in
             defer {
                 devices = []
@@ -232,9 +264,11 @@ final class Trackpads: @unchecked Sendable {
             x /= Double(touching)
             y /= Double(touching)
         }
-        let (swipes, threes) = lock.withLock {
-            (recognizer.frame(touching: touching, x: x, y: y, at: time), three.frame(touching: touching, x: x, y: y, at: time))
+        let (swipes, threes, edges) = lock.withLock {
+            (recognizer.frame(touching: touching, x: x, y: y, at: time), three.frame(touching: touching, x: x, y: y, at: time),
+             edgeSlid.map { slid in (slid, edge.frame(touching: touching, x: x, y: y, at: time), edge.isSliding) })
         }
+        if let (slid, events, sliding) = edges { slid(events, sliding) }
         if !threes.isEmpty {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -2537,16 +2571,10 @@ final class DesktopsViewer {
             .sink { [weak self] _ in MainActor.assumeIsolated { if self?.isUp == true { self?.showRang() } } }
     }
 
-    /// Watching for the Mac waking, the screens changing, and Spaces changing while it's up.
+    /// Watching for Spaces changing while it's up (the trackpads are read afresh by `Trackpads`).
     func start() {
         let workspace = NSWorkspace.shared.notificationCenter
         observers = [
-            workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { Trackpads.shared.restart() }
-            },
-            NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { Trackpads.shared.restart() }
-            },
             // On another Space while it's up. Just up (four fingers up as the last swipe across
             // was still sliding), or coming up with the fingers: brought along to this one, as
             // it'd be left on the one slid away from. Up a while (gone to another desktop not by a
@@ -2604,13 +2632,10 @@ final class DesktopsViewer {
 
     /// Four fingers up (and down) read off the trackpads, or not.
     func readTrackpads(_ on: Bool) {
-        if on {
-            Trackpads.shared.swiped = { [weak self] swipe in self?.swiped(swipe) }
-            Trackpads.shared.swipedThree = { [weak self] swipe in self?.swipedThree(swipe) }
-            Trackpads.shared.start()
-        } else {
-            Trackpads.shared.stop()
-        }
+        // Off, swipes go nowhere (the trackpads may still be read, for the right edge).
+        Trackpads.shared.swiped = on ? { [weak self] swipe in self?.swiped(swipe) } : { _ in }
+        Trackpads.shared.swipedThree = on ? { [weak self] swipe in self?.swipedThree(swipe) } : { _ in }
+        Trackpads.shared.want("desktops", on)
     }
 
     /// Up, as four fingers up bring it (settling at once, on the look's own ease); or, up already,
@@ -2644,7 +2669,7 @@ final class DesktopsViewer {
     }
 
     func stop() {
-        Trackpads.shared.stop()
+        Trackpads.shared.want("desktops", false)
         for observer in observers {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
             NotificationCenter.default.removeObserver(observer)

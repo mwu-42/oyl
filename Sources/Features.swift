@@ -70,6 +70,9 @@ enum Feature: String, CaseIterable, Sendable {
     case desktopsView
     /// Right Shift twice: the same list.
     case desktopsKey
+    /// A tap on the trackpad's right edge, then a slide up or down there: the keyboard's light (see
+    /// `TrackpadEdges`).
+    case trackpadEdges
 
     case openAtLogin
     /// How much of Claude's 5-hour window is used, on the closed notch (see `ClaudeLimit`).
